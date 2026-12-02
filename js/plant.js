@@ -122,6 +122,8 @@ function roundedPath(pts, r = 0.6) {
 }
 
 const M = (o) => new THREE.MeshStandardMaterial(o);
+const LEAD_MAT = new THREE.MeshBasicMaterial({ color: 0xd2dcea, transparent: true, opacity: 0.8 });
+
 const MAT = {
   frame: M({ color: 0x3a414c, metalness: 0.6, roughness: 0.4 }),
   panel: M({ color: 0xdfe4ea, metalness: 0.15, roughness: 0.6 }),
@@ -223,8 +225,11 @@ export class Plant {
       new THREE.MeshStandardMaterial({ color: INST[meta.unit] ?? 0xffffff, emissive: INST[meta.unit] ?? 0xffffff, emissiveIntensity: 0.35 }));
     ball.position.copy(p);
     this.root.add(ball);
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([p, q]),
-      new THREE.LineBasicMaterial({ color: 0x9fb0c4, transparent: true, opacity: 0.55 }));
+    // leader: a thin tube, because WebGL draws THREE.Line at 1 px whatever the line width
+    const dir = q.clone().sub(p);
+    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, dir.length(), 8, 1, true), LEAD_MAT);
+    line.position.copy(p).addScaledVector(dir, 0.5);
+    line.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
     this.root.add(line);
     const el = document.createElement('div');
     el.className = `tag u-${(meta.unit || 'x').replace(/[^a-z]/gi, '') || 'x'} src-${src} bus-${bus}`;
@@ -433,7 +438,7 @@ export class Plant {
     this.sensor(g, `${C}_SUC`, [X(XC + 1.9), 1.2, 1.5], [X(1.8), -0.6, 2.6], { main: true });
 
     // --- compressor / inverter card (Hz, current, voltage, est. power)
-    this.card(g, [X(XC), 0.5, 14], `comp ${s < 0 ? 'left' : 'right'}`, (get) => `
+    this.card(g, [X(20), 17.5, 2], `comp ${s < 0 ? 'left' : 'right'}`, (get) => `
       <h4>Compressor ${n} <small>inverter ${n}</small></h4>
       <div class="big">${srcChip(`${C}_HZ`)}<b>${fmt(get(`${C}_HZ`), 0)}</b><i>Hz</i></div>
       <div class="grid">
@@ -476,18 +481,19 @@ export class Plant {
     const imp = new THREE.Group(); imp.position.set(0, 0, 0.55); pump.add(imp);
     for (let i = 0; i < 6; i++) { const b = this.box(MAT.steel, [1.8, 0.14, 0.1], [0, 0, 0], imp); b.rotation.z = (i * Math.PI) / 6; }
     this.spin.push({ obj: imp, axis: 'z', speed: (get) => nz(get('SO_VS31')) * 0.25 });
-    this.equipLabel(g, 'Source pump', [-21.8, 5.4, 11.4]);
+    this.equipLabel(g, 'Source pump', [-21.8, 5.4, 13.8]);
 
     // flow meter SO-VF31 (magnetic, flanged)
-    const fm = this.cyl(MAT.steel, 0.75, 1.4, [-18.0, 2.2, 11.4], this.root, 24); fm.rotation.z = Math.PI / 2;
-    this.box(MAT.hiokiDark, [0.9, 1.1, 0.9], [-18.0, 3.5, 11.4]);
+    const fm = this.cyl(MAT.steel, 0.75, 1.4, [-17.0, 2.2, 11.4], this.root, 24); fm.rotation.z = Math.PI / 2;
+    this.box(MAT.hiokiDark, [0.9, 1.1, 0.9], [-17.0, 3.5, 11.4]);
 
     // sensors
-    this.sensor(g, 'SO_TT33', [-14, 3.6, 9.4], [0, 2.6, 0.4], { main: true });
-    this.sensor(g, 'SO_TT31', [-26.5, 2.2, 11.4], [-0.8, 2.6, 1.0]);
-    this.sensor(g, 'SO_VS31', [-21.8, 3.2, 11.4], [-1.4, 3.6, 1.4], { main: true });
-    this.sensor(g, 'SO_VF31', [-18.0, 4.1, 11.4], [1.6, 2.6, 1.0], { main: true });
-    this.sensor(g, 'SO_TT32', [-8, 2.2, 11.4], [0, 2.4, 1.4], { main: true });
+    // tags alternate: above the run (pump, LWT) and down in front of it (TT31, flow, EWT)
+    this.sensor(g, 'SO_TT33', [-5.5, 3.6, 9.4], [0, 4.4, -0.6], { main: true });
+    this.sensor(g, 'SO_TT31', [-26.5, 2.2, 11.4], [0, -1.4, 5.0]);
+    this.sensor(g, 'SO_VS31', [-21.8, 3.2, 11.4], [0, 5.0, 0], { main: true });
+    this.sensor(g, 'SO_VF31', [-17.0, 2.2, 11.4], [0, -1.4, 5.0], { main: true });
+    this.sensor(g, 'SO_TT32', [-9.5, 2.2, 11.4], [0, -1.4, 5.0], { main: true });
     // (1)/(2) PHINIX water in / out: one pair on the mains just inside the front face, before the tees
     this.sensor('unit', 'PX_WIN', [0, 1.8, 7.0], [1.6, -0.4, 2.2]);
     // the PHINIX runs on outlet control: water out is the controlled (measured) value, PX_SET its set point
@@ -579,7 +585,7 @@ export class Plant {
     for (const z of [-2.6, -1.6, -0.6]) cable([[19.6, 8.0, z], [21.1, 6, z], [22.6, 6.2, 1.6]], 0.06);
     this.equipLabel(g, 'Hioki power logger (meter1)', [23.6, 10.4, 2]);
     this.equipLabel(g, 'Isolator · 400 V 3φ supply', [17.1, 12.6, 2]);
-    this.card(g, [28.1, 8, 3], 'hioki', (get) => `
+    this.card(g, [24, -3, 10], 'hioki', (get) => `
       <h4>Hioki logger <small>whole unit</small></h4>
       <div class="big">${srcChip('HK_P')}<b>${fmt(get('HK_P'), 2)}</b><i>kW</i></div>
       <div class="grid">
