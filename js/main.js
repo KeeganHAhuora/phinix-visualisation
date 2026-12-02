@@ -5,6 +5,7 @@ import { tokenFromUrl, tokenStore, deriveKey, fetchDecrypt } from './crypto.js';
 import { loadChannels, Win, fetchWindow, chMeta, WINDOW_MIN } from './data.js';
 import { Plant, fmt, cssTemp } from './plant.js';
 import { Chart } from './chart.js';
+import { loadR290 } from './r290.js';
 
 const $ = (s) => document.querySelector(s);
 const TZ = 'Pacific/Auckland';
@@ -189,22 +190,27 @@ const KPI = [
   ['SO_VF31', 'Water flow'], ['SO_VS31', 'Pump speed'], ['PX_AMB', 'Ambient air'],
 ];
 const kpiEls = {};
-for (const [k, name] of KPI) {
-  const d = document.createElement('div');
-  d.className = `kpi k-${k}`;
-  d.innerHTML = `<span>${name}</span><b>—</b><i>${chMeta(k).unit || ''}</i>`;
-  d.title = chMeta(k).desc || '';
-  $('#kpis').appendChild(d);
-  kpiEls[k] = d.querySelector('b');
+function buildKpis() {
+  for (const [k, name] of KPI) {
+    const d = document.createElement('div');
+    d.className = `kpi k-${k}`;
+    d.innerHTML = `<span>${name}</span><b>—</b><i>${chMeta(k).unit || ''}</i>`;
+    d.title = chMeta(k).desc || '';
+    $('#kpis').appendChild(d);
+    kpiEls[k] = d.querySelector('b');
+  }
 }
 const CIRC = [
   ['HZ', 'Compressor', 0], ['A', 'Inverter current', 1], ['PEST', 'Power ≈ (√3·V·I·PF)', 2],
   ['DIS', 'Discharge', 1], ['SUC', 'Suction', 1], ['TEV', 'Evaporating', 1], ['SH', 'Superheat', 1],
-  ['LP', 'Low pressure', 2], ['EEV', 'EEV position', 0], ['COIL', 'Coil', 1], ['AF', 'Antifreeze / liquid', 1], ['APP', 'Air − evap', 1],
+  ['LP', 'Low pressure', 2], ['TSAT', 'Evap (CoolProp @ LP)', 1], ['EEV', 'EEV position', 0], ['COIL', 'Coil', 1], ['AF', 'Antifreeze / liquid', 1], ['APP', 'Air − evap', 1],
+  ['QSPLIT', 'Heat to water (share)', 1], ['DHC', 'Δh condenser', 1], ['MREF', 'R290 mass flow', 0], ['DHW', 'Δh compressor', 1], ['ETAW', 'm·Δh ÷ P_el', 0],
 ];
 function circUnit(k) { return chMeta(`C1_${k}`).unit || ''; }
 const STAB = [
-  ['SO_TT32', 0.3], ['SO_TT33', 0.3], ['SO_VF31', 1.5], ['Q', 2.0], ['HK_P', 2.0], ['COP', 2.5], ['PX_AMB', 1.0], ['C1_HZ', 2.0], ['C2_HZ', 2.0],
+  ['SO_TT32', 'EWT (SO-TT32)', 0.3], ['SO_TT33', 'LWT (SO-TT33)', 0.3], ['SO_VF31', 'Water flow', 1.5], ['Q', 'Heating capacity', 2.0],
+  ['HK_P', 'Power (Hioki)', 2.0], ['COP', 'COP', 2.5], ['PX_AMB', 'Ambient', 1.0], ['C1_HZ', 'Compressor 1', 2.0], ['C2_HZ', 'Compressor 2', 2.0],
+  ['MREF', 'R290 flow total', 3.0],
 ];
 // threshold: temperatures = sd in K; others = sd as % of mean (indicative only)
 
@@ -222,12 +228,12 @@ function renderPanel() {
   }
   $('#circ').innerHTML = `<tr><th></th><th>Circuit 1</th><th>Circuit 2</th><th></th></tr>` + CIRC.map(([k, name, dp]) =>
     `<tr><td>${name}</td><td>${fmt(get(`C1_${k}`), dp)}</td><td>${fmt(get(`C2_${k}`), dp)}</td><td class="u">${circUnit(k)}</td></tr>`).join('');
-  $('#stab').innerHTML = `<tr><th></th><th>mean</th><th>± sd</th><th>drift</th><th></th></tr>` + STAB.map(([k, lim]) => {
+  $('#stab').innerHTML = `<tr><th></th><th>mean</th><th>± sd</th><th>drift</th><th></th><th></th></tr>` + STAB.map(([k, name, lim]) => {
     const st = w.stats(k), m = chMeta(k), dp = m.dp ?? 1;
     const isT = m.unit === '°C';
     const metric = isT ? st.sd : (100 * st.sd) / Math.abs(st.mean);
     const ok = Number.isFinite(metric) ? (metric <= lim ? 'ok' : metric <= 2 * lim ? 'warn' : 'bad') : '';
-    return `<tr><td>${m.label}${m.unit ? ` <i>${m.unit}</i>` : ''}</td><td>${fmt(st.mean, dp)}</td><td>${fmt(st.sd, Math.max(dp, 2))}</td><td>${st.drift >= 0 ? '+' : ''}${fmt(st.drift, Math.max(dp, 2))}</td><td><span class="dot ${ok}" title="${isT ? `sd ≤ ${lim} K` : `sd ≤ ${lim} % of mean`} (indicative)"></span></td></tr>`;
+    return `<tr><td>${name}</td><td>${fmt(st.mean, dp)}</td><td>${fmt(st.sd, Math.max(dp, 2))}</td><td>${st.drift >= 0 ? '+' : ''}${fmt(st.drift, Math.max(dp, 2))}</td><td class="u">${m.unit || ''}</td><td><span class="dot ${ok}" title="${isT ? `sd ≤ ${lim} K` : `sd ≤ ${lim} % of mean`} (indicative)"></span></td></tr>`;
   }).join('');
 }
 
@@ -238,6 +244,7 @@ charts.push(new Chart($('#charts'), 'Water (°C)', [{ key: 'SO_TT32', color: '#4
 charts.push(new Chart($('#charts'), 'Compressors (Hz)', [{ key: 'C1_HZ', color: '#c9f27b', label: 'Comp 1' }, { key: 'C2_HZ', color: '#f2c94c', label: 'Comp 2' }], onSeek));
 charts.push(new Chart($('#charts'), 'Superheat (K)', [{ key: 'C1_SH', color: '#c9f27b', label: 'SH 1' }, { key: 'C2_SH', color: '#f2c94c', label: 'SH 2' }], onSeek));
 charts.push(new Chart($('#charts'), 'COP', [{ key: 'COP', color: '#b48cff', label: 'COP' }], onSeek));
+charts.push(new Chart($('#charts'), 'R290 mass flow (kg/h)', [{ key: 'C1_MREF', color: '#c9f27b', label: 'Circuit 1' }, { key: 'C2_MREF', color: '#f2c94c', label: 'Circuit 2' }], onSeek));
 
 // ------------------------------------------------------------------ playback bar
 const scrub = $('#scrub');
@@ -254,14 +261,65 @@ document.querySelectorAll('#speed button').forEach((b) => {
 document.querySelectorAll('#valmode button').forEach((b) => {
   b.onclick = () => { S.mode = b.dataset.v; document.querySelectorAll('#valmode button').forEach((x) => x.classList.toggle('on', x === b)); };
 });
-const LABEL_MODES = ['auto', 'all', 'off'];
-let labelMode = 'auto';
+// ------------------------------------------------------------------ label picker
+// 'sel': the ticked tags in the overview (close-ups always show every tag of that system), 'all', 'off'
+const LABEL_MODES = ['sel', 'all', 'off'];
+const GROUP_NAMES = { unit: 'PHINIX unit', c1: 'Circuit 1', c2: 'Circuit 2', water: 'Water loop & Lab Cooler 2', elec: 'Electrical' };
+const LBL_KEY = 'phinix.labels.v1';
+let labelMode = 'sel';
+let syncLabels = () => {};
+function buildLabelMenu() {
+  const items = plant.labelItems();
+  const keyIds = [...items.filter((i) => i.main).map((i) => i.id), 'equip'];
+  let ids = keyIds;
+  try { const j = JSON.parse(localStorage.getItem(LBL_KEY)); if (j) { ids = j.ids; labelMode = j.mode || 'sel'; } } catch { /* defaults */ }
+  plant.setSelected(ids); plant.setLabelMode(labelMode);
+  const byG = {};
+  items.forEach((i) => (byG[i.group] ||= []).push(i));
+  const m = $('#lbl-menu');
+  m.innerHTML = `<div class="seg lm">${[['sel', 'Selected'], ['all', 'All'], ['off', 'Off']].map(([v, t]) => `<button data-m="${v}">${t}</button>`).join('')}</div>
+    <p class="note">Ticks set the overview. Close-up views (Circuit 1, Water loop…) always show every tag of that system.</p>
+    <div class="quick"><button data-q="key">Key tags</button><button data-q="all">Tick all</button><button data-q="none">Clear</button></div>
+    <label class="row eq"><input type="checkbox" data-id="equip"><span>Equipment names</span></label>
+    ${Object.entries(GROUP_NAMES).filter(([g]) => byG[g]).map(([g, name]) => `<fieldset><legend><label><input type="checkbox" data-g="${g}">${name}</label></legend>
+      ${byG[g].map((i) => `<label class="row"><input type="checkbox" data-id="${i.id}"><span>${i.name}</span><small>${i.sub || ''}</small></label>`).join('')}</fieldset>`).join('')}`;
+  syncLabels = () => {
+    const sel = plant.selected;
+    m.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('on', b.dataset.m === labelMode));
+    m.querySelectorAll('input[data-id]').forEach((c) => { c.checked = sel.has(c.dataset.id); });
+    m.querySelectorAll('input[data-g]').forEach((c) => {
+      const gi = byG[c.dataset.g].map((i) => i.id), n = gi.filter((id) => sel.has(id)).length;
+      c.checked = n === gi.length; c.indeterminate = n > 0 && n < gi.length;
+    });
+    const n = [...sel].filter((x) => x !== 'equip').length;
+    $('#labels').textContent = `Labels: ${labelMode === 'sel' ? `${n} picked` : labelMode} ▾`;
+    try { localStorage.setItem(LBL_KEY, JSON.stringify({ mode: labelMode, ids: [...sel] })); } catch { /* ignore */ }
+  };
+  const setMode = (v) => { labelMode = v; plant.setLabelMode(v); };
+  m.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.m) setMode(b.dataset.m);
+    if (b.dataset.q) {
+      const eq = plant.selected.has('equip');
+      const pick = b.dataset.q === 'key' ? keyIds : b.dataset.q === 'all' ? [...items.map((i) => i.id), 'equip'] : (eq ? ['equip'] : []);
+      plant.setSelected(pick); setMode('sel');
+    }
+    syncLabels();
+  });
+  m.addEventListener('change', (e) => {
+    const c = e.target, sel = plant.selected;
+    if (c.dataset.id) { if (c.checked) sel.add(c.dataset.id); else sel.delete(c.dataset.id); }
+    if (c.dataset.g) byG[c.dataset.g].forEach((i) => (c.checked ? sel.add(i.id) : sel.delete(i.id)));
+    setMode('sel'); syncLabels();
+  });
+  syncLabels();
+}
 function cycleLabels() {
   labelMode = LABEL_MODES[(LABEL_MODES.indexOf(labelMode) + 1) % 3];
-  plant.setLabelMode(labelMode);
-  $('#labels').textContent = `Labels: ${labelMode}`;
+  plant.setLabelMode(labelMode); syncLabels();
 }
-$('#labels').onclick = cycleLabels;
+$('#labels').onclick = (e) => { e.stopPropagation(); $('#lbl-menu').hidden = !$('#lbl-menu').hidden; };
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#lbl-wrap')) $('#lbl-menu').hidden = true; });
 $('#fullscreen').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
@@ -334,8 +392,10 @@ function start() {
   const h = new URLSearchParams(location.hash.slice(1));
 
   await loadChannels();
+  await loadR290();
   plant = new Plant(scene);
-  plant.setLabelMode(labelMode);
+  buildKpis();
+  buildLabelMenu();
   goView(h.get("view") || "overview", true);
   frame();
   const tok = tokenFromUrl();

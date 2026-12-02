@@ -227,7 +227,8 @@ export class Plant {
     const obj = new CSS2DObject(el);
     obj.position.copy(q);
     this.root.add(obj);
-    this.labels.push({ obj, el, vEl: el.querySelector('.v'), key, group, main: !!opts.main, dp: meta.dp, isT: meta.unit === '°C', parts: [ball, line] });
+    const sub = meta.topic ? meta.topic.replace('PLC/', 'PLC ') : meta.reg ? `d${meta.dev}_${meta.reg}` : '';
+    this.labels.push({ id: `s:${key}`, name: opts.label || meta.label, sub, obj, el, vEl: el.querySelector('.v'), key, group, main: !!opts.main, dp: meta.dp, isT: meta.unit === '°C', parts: [ball, line] });
   }
 
   /** HTML card anchored in the scene, re-rendered from values. */
@@ -237,7 +238,8 @@ export class Plant {
     const obj = new CSS2DObject(el);
     obj.position.copy(v3(at));
     this.root.add(obj);
-    this.cards.push({ obj, el, render, group, main });
+    const NAMES = { small: 'Fan', 'comp left': 'Compressor 1 card', 'comp right': 'Compressor 2 card', lc2: 'Lab Cooler 2 card', hioki: 'Hioki logger card' };
+    this.cards.push({ id: `c:${cls}`, name: NAMES[cls] || cls, sub: 'card', obj, el, render, group, main });
   }
 
   equipLabel(group, text, at) {
@@ -247,7 +249,7 @@ export class Plant {
     const obj = new CSS2DObject(el);
     obj.position.copy(v3(at));
     this.root.add(obj);
-    this.labels.push({ obj, el, group, main: true, equip: true, parts: [] });
+    this.labels.push({ id: 'equip', obj, el, group, main: true, equip: true, parts: [] });
   }
 
   // ------------------------------------------------------------ the plant
@@ -363,11 +365,16 @@ export class Plant {
     this.equipLabel(g, `Condenser ${n} (BPHE)`, [cx, 9.0, 5.6]);
 
     // --- EEV
-    const eev = new THREE.Group(); eev.position.set(X(5.8), 10, 3); this.root.add(eev);
+    // low down on the liquid riser at the front, well clear of the discharge line (y 7.4-9.6)
+    const eev = new THREE.Group(); eev.position.set(X(5.8), 4.4, 4.75); this.root.add(eev);
     this.cyl(MAT.brass, 0.45, 1.6, [0, 0.8, 0], eev, 16);
-    const cap = this.cyl(MAT.black, 0.6, 1.2, [0, 2.0, 0], eev, 20);
-    this.spin.push({ obj: cap, axis: 'y', speed: () => 0, angle: (get) => nz(get(`${C}_EEV`)) / 480 * Math.PI * 4 });
-    this.equipLabel(g, `EEV ${n}`, [X(5.8), 13.2, 4.6]);
+    // stepper-motor head sticks out sideways so the two-phase line can leave the top of the body
+    const head = new THREE.Group(); head.position.set(s * 1.0, 0.8, 0); eev.add(head);
+    this.cyl(MAT.black, 0.6, 1.2, [0, 0, 0], head, 20).rotation.z = Math.PI / 2;
+    this.box(MAT.orange, [0.12, 0.9, 0.12], [s * 0.62, 0, 0.45], head);
+    // the orange index mark turns with the step count, so valve movement is visible
+    this.spin.push({ obj: head, axis: 'x', speed: () => 0, angle: (get) => nz(get(`${C}_EEV`)) / 480 * Math.PI * 4 });
+    this.equipLabel(g, `EEV ${n}`, [X(7.4), 4.2, 6.6]);
 
     // --- coil (circuit's half of the back face) + serpentine tube
     const coilMat = new THREE.MeshStandardMaterial({ color: 0x7f8c9a, metalness: 0.4, roughness: 0.5, transparent: true, opacity: 0.55, map: finTexture() });
@@ -382,11 +389,11 @@ export class Plant {
     this.pipe(g, [[X(8), 7.4, 1.5], [X(8), 9.6, 1.5], [X(4.3), 9.6, 1.5], [X(4.3), 9.6, 4.75], [X(4.3), 7.4, 4.75]],
       { kind: 'vap', r: 0.32, tA: `${C}_DIS`, flow: rFlow, speed: 1.6 });
     // liquid: condenser bottom → riser → EEV
-    this.pipe(g, [[X(4.3), 1.8, 4.75], [X(4.3), 1.8, 5.2], [X(5.8), 1.8, 5.2], [X(5.8), 10.0, 5.2], [X(5.8), 10.0, 3.0]],
+    this.pipe(g, [[X(4.3), 1.8, 4.75], [X(5.8), 1.8, 4.75], [X(5.8), 4.4, 4.75]],
       { kind: 'liq', r: 0.22, tA: `${C}_AF`, flow: rFlow, speed: 0.6 });
     // two-phase: EEV → top of coil → serpentine through the coil
     const rows = [16.5, 14.5, 12.5, 10.5, 8.5, 6.5, 4.5];
-    const serp = [[X(5.8), 11.6, 3.0], [X(5.8), 16.5, 3.0], [X(5.8), 16.5, -4.2], [X(1.0), 16.5, -4.2]];
+    const serp = [[X(5.8), 6.0, 4.75], [X(5.8), 16.5, 4.75], [X(5.8), 16.5, -4.2], [X(1.0), 16.5, -4.2]];
     rows.forEach((y, i) => {
       const xa = i % 2 === 0 ? X(1.0) : X(11.0), xb = i % 2 === 0 ? X(11.0) : X(1.0);
       if (i) serp.push([xa, y, -4.2]);
@@ -403,8 +410,8 @@ export class Plant {
     // (3) exhaust on the discharge line just after the compressor
     this.sensor(g, `${C}_DIS`, [X(8), 8.7, 1.5], [X(-2.6), 1.6, 0.4], { main: true });
     // (4) antifreeze: refrigerant liquid pipe at the plate HX outlet, before the EEV
-    this.sensor(g, `${C}_AF`, [X(5.1), 1.8, 5.2], [X(-0.4), -1.0, 2.4]);
-    this.sensor(g, `${C}_EEV`, [X(5.8), 10.6, 3.0], [X(-2.6), 1.6, 1.4], { main: true });
+    this.sensor(g, `${C}_AF`, [X(5.1), 1.8, 4.75], [X(-0.4), -1.0, 2.6]);
+    this.sensor(g, `${C}_EEV`, [X(5.8), 5.2, 4.75], [X(1.2), 1.4, 2.4], { main: true });
     // (5) coil sensor clipped to a coil tube, likely on the distributor side
     this.sensor(g, `${C}_COIL`, [X(2.6), 16.5, -4.2], [X(0.6), 1.8, 2.4]);
     // (10) evaporating: not a sensor, R290 saturation at LP calculated by the PHINIX
@@ -424,6 +431,7 @@ export class Plant {
         <span>DC link</span><b>${fmt(get(`${C}_DC`), 0)} V</b>
         <span>Power ≈</span><b>${fmt(get(`${C}_PEST`), 2)} kW</b>
         <span>Superheat</span><b>${fmt(get(`${C}_SH`), 1)} K</b>
+        <span>R290 flow</span><b>${fmt(get(`${C}_MREF`), 0)} kg/h</b>
       </div>`);
   }
 
@@ -614,6 +622,12 @@ export class Plant {
     this.focus = groups;
   }
   setLabelMode(mode) { this.labelMode = mode; }
+  /** Everything the label picker can switch, grouped by system. */
+  labelItems() {
+    return [...this.labels.filter((l) => !l.equip), ...this.cards].map(({ id, name, sub, group, main }) => ({ id, name, sub, group, main }));
+  }
+  /** ids shown in the overview when mode = 'sel' ('equip' = equipment names) */
+  setSelected(ids) { this.selected = new Set(ids); }
 
   update(get, dt, t) {
     for (const p of this.pipes) {
@@ -639,11 +653,13 @@ export class Plant {
 
   /** Text updates (cheaper, a few times a second). */
   updateLabels(get) {
-    // auto: key tags in the overview, every tag of the focused systems in a close-up view
-    const mode = this.labelMode || 'auto';
+    // sel: the picked tags in the overview; every tag of the focused systems in a close-up view
+    const mode = this.labelMode || 'sel';
+    const sel = this.selected || new Set();
+    const pick = (x, inFocus) => (mode === 'all' ? true : mode === 'sel' ? (this.focus ? inFocus && (!x.equip || sel.has('equip')) : sel.has(x.id)) : false);
     for (const l of this.labels) {
       const inFocus = !this.focus || this.focus.includes(l.group);
-      const show = mode === 'all' ? true : mode === 'auto' ? (this.focus ? inFocus : l.main) : false;
+      const show = pick(l, inFocus);
       l.obj.visible = show;
       l.el.classList.toggle('dim', !inFocus);
       for (const p of l.parts) p.visible = mode !== 'off';
@@ -654,7 +670,7 @@ export class Plant {
     }
     for (const c of this.cards) {
       const inFocus = !this.focus || this.focus.includes(c.group);
-      const show = mode === 'all' || (mode === 'auto' && (this.focus ? inFocus : c.main));
+      const show = pick(c, inFocus);
       c.obj.visible = show;
       c.el.classList.toggle('dim', !inFocus);
       if (show) c.el.innerHTML = c.render(get);

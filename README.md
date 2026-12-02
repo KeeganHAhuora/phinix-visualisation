@@ -17,7 +17,10 @@ test rig, with its heat rejected to Lab Cooler 2. Built with three.js; it runs a
 - **Right panel**: KPIs (Q, P, COP, EWT/LWT, ΔT, flow, pump speed, ambient), a circuit-by-circuit table,
   a stability table (mean ± sd, drift), trend charts (click to seek) and a CSV download of the window.
 
-Keys: `1–6` views, `space` play/pause, `L` labels (auto / all / off), `F` fullscreen.
+- **Labels ▾** (top right) lets you tick which tags and cards appear in the overview, grouped by system, with
+  Key tags / Tick all / Clear shortcuts. Close-up views always show every tag of that system. The choice is saved per browser.
+
+Keys: `1–6` views, `space` play/pause, `L` cycles labels Selected / All / Off, `F` fullscreen.
 
 ## Access (share token)
 
@@ -61,6 +64,24 @@ one place, `channels.json`.
 
 Derived values: Q = SO-VF31·ρ·cp·(SO-TT33 − SO-TT32), COP = Q / P(Hioki), superheat = suction − evaporating,
 air approach = ambient − evaporating, Carnot COP = (LWT+273.15)/(LWT − ambient).
+
+## R290 mass flow (CoolProp)
+
+`r290.json` holds R290 property tables generated with CoolProp (`uv run --python 3.12 --with CoolProp tools/make_r290_table.py`).
+`js/r290.js` interpolates them, to within 0.15 kJ/kg of CoolProp. Per circuit:
+
+- h_dis = h(exhaust T, P_cond), h_liq = h_sat,liq(antifreeze T), h_suc = h(suction T, LP + 1.013 bar).
+- P_cond = Psat(T_cond), with **T_cond = PHINIX water out + 2 K**. It is an estimate, because there is no high-pressure transducer.
+  The condenser Δh changes only about 0.3 %/K with this guess, so the flow is insensitive to it.
+- The water-side Q is split between the circuits in proportion to the inverter power (√3·V·I·PF). This is needed because the two
+  plate HXs share one pair of water sensors.
+- **ṁ = Q_circuit ÷ (h_dis − h_liq)** (condenser energy balance).
+- Check: ṁ·(h_dis − h_suc) ÷ P_el gives the share of input power that reaches the refrigerant. It is about 85–89 % at 110 Hz;
+  the rest is inverter, motor and shell loss.
+- Also shown: Tsat at LP from CoolProp, as a check on the PHINIX's own evaporating value.
+
+Superheat = suction temperature (d0_2043/2044, compressor inlet) − evaporating temperature (d0_2111/2113, which the PHINIX
+calculates from LP). The PHINIX superheat registers 2112/2114 read 0, so they are not used.
 
 ## Assumptions to check
 

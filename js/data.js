@@ -1,7 +1,12 @@
 // Channel metadata, test windows (decrypted exports) and live InfluxDB windows.
 // A "window" is { t0 (ms), step (s), n, ch: { KEY: [values...] }, meta } in engineering units.
 
+import { tsat, psat, hVap, hLiq } from './r290.js';
+
 export const STEP = 10;           // s, same as the exporter
+// Condensing temperature is not measured (no high-pressure transducer). It is estimated as
+// PHINIX water out + COND_APPROACH. The condenser Δh changes only ~0.3 %/K with this guess.
+export const COND_APPROACH = 2;   // K
 export const WINDOW_MIN = 15;     // live window length
 
 let CH = null;                    // channels.json, flattened: KEY -> meta
@@ -39,7 +44,19 @@ export const DERIVED_META = {
   CARNOT: { unit: '', dp: 2, label: 'Carnot COP', desc: '(LWT+273.15) / (LWT − ambient)' },
   ETA:    { unit: '%', dp: 1, label: 'Carnot efficiency', desc: 'COP / Carnot COP' },
   LC2_CW: { unit: 'K', dp: 1, label: 'CW ΔT', desc: 'CW-TC23 − CW-TC22' },
+  TCOND:  { unit: '°C', dp: 1, label: 'Condensing (est.)', desc: `PHINIX water out + ${COND_APPROACH} K (not measured)` },
+  MREF:   { unit: 'kg/h', dp: 0, label: 'R290 flow total', desc: 'Sum of both circuits (condenser energy balance)' },
 };
+for (const n of [1, 2]) {
+  Object.assign(DERIVED_META, {
+    [`C${n}_TSAT`]:   { unit: '°C', dp: 1, label: `Tsat at LP ${n}`, desc: `R290 saturation at LP ${n} (CoolProp), check on the PHINIX evap value` },
+    [`C${n}_QSPLIT`]: { unit: 'kW', dp: 1, label: `Heat to water ${n}`, desc: `Q × compressor ${n} share of (√3·V·I·PF) power; the two plate HXs share one water ΔT` },
+    [`C${n}_DHC`]:    { unit: 'kJ/kg', dp: 1, label: `Δh condenser ${n}`, desc: `h(exhaust ${n}, P_cond) − h_liquid(antifreeze ${n})` },
+    [`C${n}_MREF`]:   { unit: 'kg/h', dp: 0, label: `R290 flow ${n}`, desc: `Heat to water ${n} ÷ Δh condenser ${n}` },
+    [`C${n}_DHW`]:    { unit: 'kJ/kg', dp: 1, label: `Δh compressor ${n}`, desc: `h(exhaust ${n}, P_cond) − h(suction ${n}, LP ${n})` },
+    [`C${n}_ETAW`]:   { unit: '%', dp: 0, label: `Compressor check ${n}`, desc: `m × Δh compressor ÷ electrical power ${n}: the share of input power that reaches the refrigerant (rest = inverter, motor and shell losses)` },
+  });
+}
 
 function derive(v) {
   const d = {};
@@ -51,6 +68,25 @@ function derive(v) {
     d[`${c}_SH`] = v[`${c}_SUC`] - v[`${c}_TEV`];
     d[`${c}_APP`] = v.PX_AMB - v[`${c}_TEV`];
     d[`${c}_PEST`] = Math.sqrt(3) * v[`${c}_V`] * v[`${c}_A`] * (Number.isFinite(v.HK_PF) ? v.HK_PF : 0.93) / 1000;
+  }
+  // --- R290 mass flow per circuit (CoolProp tables)
+  d.TCOND = v.PX_WOUT + COND_APPROACH;
+  const pc = psat(d.TCOND);
+  const p1 = d.C1_PEST, p2 = d.C2_PEST;
+  let share1 = p1 / (p1 + p2);
+  if (!Number.isFinite(share1)) share1 = v.C1_HZ / (v.C1_HZ + v.C2_HZ);
+  d.MREF = 0;
+  for (const [c, sh] of [['C1', share1], ['C2', 1 - share1]]) {
+    const pl = v[`${c}_LP`] + 1.01325;
+    d[`${c}_TSAT`] = tsat(pl);
+    const hd = hVap(pc, v[`${c}_DIS`]), hl = hLiq(v[`${c}_AF`]), hs = hVap(pl, v[`${c}_SUC`]);
+    d[`${c}_QSPLIT`] = d.Q * sh;
+    d[`${c}_DHC`] = hd - hl;
+    const m = d.Q > 0.5 && d[`${c}_DHC`] > 50 ? d[`${c}_QSPLIT`] / d[`${c}_DHC`] : NaN; // kg/s
+    d[`${c}_MREF`] = m * 3600;
+    d[`${c}_DHW`] = hd - hs;
+    d[`${c}_ETAW`] = 100 * m * d[`${c}_DHW`] / d[`${c}_PEST`];
+    d.MREF += d[`${c}_MREF`];
   }
   d.CARNOT = (v.SO_TT33 + 273.15) / (v.SO_TT33 - v.PX_AMB);
   d.ETA = 100 * d.COP / d.CARNOT;
