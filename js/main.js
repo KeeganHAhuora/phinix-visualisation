@@ -1,0 +1,345 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
+import { tokenFromUrl, tokenStore, deriveKey, fetchDecrypt } from './crypto.js';
+import { loadChannels, Win, fetchWindow, chMeta, WINDOW_MIN } from './data.js';
+import { Plant, fmt, cssTemp } from './plant.js';
+import { Chart } from './chart.js';
+
+const $ = (s) => document.querySelector(s);
+const TZ = 'Pacific/Auckland';
+const tfmt = new Intl.DateTimeFormat('en-NZ', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+const dfmt = new Intl.DateTimeFormat('en-NZ', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+
+// ------------------------------------------------------------------ three.js
+const stage = $('#stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+stage.appendChild(renderer.domElement);
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.domElement.className = 'labels';
+stage.appendChild(labelRenderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0c1118);
+scene.fog = new THREE.Fog(0x0c1118, 90, 170);
+scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x1a2230, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(20, 40, 25);
+scene.add(sun);
+
+const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 400);
+const controls = new OrbitControls(camera, labelRenderer.domElement);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.minDistance = 8; controls.maxDistance = 140;
+
+let plant = null; // built after channels.json loads (labels need the channel metadata)
+
+const VIEWS = [
+  { id: 'overview', name: 'Overview', pos: [-9, 40, 84], tgt: [-9, 4, 2], focus: null },
+  { id: 'unit', name: 'PHINIX', pos: [6, 22, 36], tgt: [0, 9, 0], focus: ['unit', 'c1', 'c2', 'water'] },
+  { id: 'c1', name: 'Circuit 1', pos: [-34, 20, 36], tgt: [-6, 6, 2], focus: ['c1', 'unit'] },
+  { id: 'c2', name: 'Circuit 2', pos: [34, 20, 36], tgt: [6, 6, 2], focus: ['c2', 'unit'] },
+  { id: 'water', name: 'Water loop & Lab Cooler 2', pos: [-26, 22, 46], tgt: [-22, 4, 4], focus: ['water', 'unit'] },
+  { id: 'elec', name: 'Electrical', pos: [36, 18, 38], tgt: [12, 6, 2], focus: ['elec', 'c1', 'c2'] },
+];
+let fly = null;
+function goView(id, instant = false) {
+  const v = VIEWS.find((x) => x.id === id) || VIEWS[0];
+  document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.v === v.id));
+  plant.setFocus(v.focus);
+  const to = { pos: new THREE.Vector3(...v.pos), tgt: new THREE.Vector3(...v.tgt) };
+  if (instant) { camera.position.copy(to.pos); controls.target.copy(to.tgt); fly = null; }
+  else fly = { from: { pos: camera.position.clone(), tgt: controls.target.clone() }, to, t: 0 };
+  const h = new URLSearchParams(location.hash.slice(1)); h.set('view', v.id);
+  history.replaceState(null, '', `${location.pathname}${location.search}#${h}`);
+}
+const nav = $('#views');
+VIEWS.forEach((v, i) => {
+  const b = document.createElement('button');
+  b.dataset.v = v.id; b.textContent = v.name; b.title = `${v.name} (${i + 1})`;
+  b.onclick = () => goView(v.id);
+  nav.appendChild(b);
+});
+controls.addEventListener('start', () => { fly = null; });
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h); labelRenderer.setSize(w, h);
+  camera.aspect = w / h;
+  // centre the scene in the gap between the side panels
+  const L = $('#tests').offsetParent ? $('#tests').offsetWidth + 10 : 0;
+  const R = $('#panel').offsetParent ? $('#panel').offsetWidth + 10 : 0;
+  camera.setViewOffset(w, h, (R - L) / 2, 0, w, h);
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+// ------------------------------------------------------------------ state
+const S = {
+  key: null, index: null, influx: null,
+  win: null, f: 0, playing: false, speed: 10, mode: 'inst',
+  live: false, liveTimer: null, liveErr: '', current: null,
+};
+function get(k) {
+  if (!S.win) return NaN;
+  return S.mode === 'mean' ? S.win.stats(k).mean : S.win.at(k, S.f);
+}
+
+// ------------------------------------------------------------------ lock / unlock
+async function unlock(token) {
+  const key = await deriveKey(token);
+  const index = await fetchDecrypt(key, 'data/index.enc'); // throws on a wrong key
+  S.key = key; S.index = index; S.influx = index.influx;
+  tokenStore.set(token);
+  $('#lock').hidden = true;
+  return index;
+}
+$('#lock-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const raw = $('#lock-input').value.trim();
+  const m = raw.match(/[#&]k=([^&\s]+)/);
+  try { await unlock(m ? m[1] : raw); start(); }
+  catch { $('#lock-err').textContent = 'That key does not open this data. Check the link and try again.'; }
+});
+
+// ------------------------------------------------------------------ test list
+function renderList() {
+  const list = $('#test-list');
+  list.innerHTML = '';
+  const byDate = {};
+  for (const t of S.index.tests) (byDate[t.date] ||= []).push(t);
+  for (const [d, tests] of Object.entries(byDate).sort((a, b) => b[0].localeCompare(a[0]))) {
+    const h = document.createElement('div'); h.className = 'date';
+    h.textContent = dfmt.format(new Date(`${d}T12:00:00+13:00`));
+    list.appendChild(h);
+    for (const t of tests) {
+      const b = document.createElement('button');
+      b.className = 'test'; b.dataset.id = t.id;
+      const s = t.summary || {};
+      b.innerHTML = `<b>${t.title}</b><small>${t.point} · ${tfmt.format(new Date(t.start)).slice(0, 5)}–${tfmt.format(new Date(t.end)).slice(0, 5)}</small>
+        <span class="mini"><em>${fmt(s.Q, 1)} kW</em><em>COP ${fmt(s.COP, 2)}</em><em>${fmt(s.amb, 1)} °C air</em><em>${fmt(s.hz1, 0)}/${fmt(s.hz2, 0)} Hz</em></span>`;
+      b.onclick = () => openTest(t.id);
+      list.appendChild(b);
+    }
+  }
+}
+function markActive(id) {
+  document.querySelectorAll('#tests .test').forEach((b) => b.classList.toggle('on', (b.dataset.id || 'live') === id));
+}
+
+async function openTest(id) {
+  stopLive();
+  const t = S.index.tests.find((x) => x.id === id) || S.index.tests[0];
+  markActive(t.id);
+  setStatus('LOADING', 'load');
+  const raw = await fetchDecrypt(S.key, `data/${t.file}`);
+  S.win = new Win(raw);
+  S.current = t;
+  S.f = 0; S.playing = true;
+  setStatus('TEST DATA', 'test');
+  $('#play').classList.remove('live');
+  $('#test-notes').innerHTML = `<h4>${t.point}</h4><p>${t.notes || ''}</p>`;
+  setHash('test', t.id);
+  onWindow();
+}
+
+// ------------------------------------------------------------------ live
+async function pollLive() {
+  try {
+    const now = Date.now();
+    const w = await fetchWindow(S.influx, now - WINDOW_MIN * 60000, now);
+    if (!S.live) return;
+    S.win = w; S.f = w.n - 1; S.liveErr = '';
+    const age = (now - w.latest) / 1000;
+    if (age > 90) setStatus(`STALE · ${w.latest ? tfmt.format(new Date(w.latest)).slice(0, 5) : 'no data'}`, 'stale');
+    else setStatus('LIVE', 'live');
+    onWindow();
+  } catch (e) {
+    S.liveErr = e.message;
+    setStatus('LIVE ERROR', 'err');
+    console.warn(e);
+  }
+}
+function startLive() {
+  S.live = true; S.playing = false; S.current = { id: 'live', title: 'Live', point: 'Rolling 15 min' };
+  markActive('live');
+  setStatus('CONNECTING', 'load');
+  $('#play').classList.add('live');
+  $('#test-notes').innerHTML = '<h4>Live</h4><p>Last 15 minutes from InfluxDB, refreshed every 10 s. The stability table tells you whether the current point would pass as a steady 15-minute window.</p>';
+  setHash('test', 'live');
+  pollLive();
+  S.liveTimer = setInterval(pollLive, 10000);
+}
+function stopLive() { S.live = false; clearInterval(S.liveTimer); }
+$('#live-item').onclick = startLive;
+
+function setStatus(text, cls) { const p = $('#status'); p.textContent = text; p.className = `pill ${cls}`; }
+function setHash(k, v) {
+  const h = new URLSearchParams(location.hash.slice(1)); h.set(k, v);
+  history.replaceState(null, '', `${location.pathname}${location.search}#${h}`);
+}
+
+// ------------------------------------------------------------------ side panel
+const KPI = [
+  ['Q', 'Heating capacity'], ['HK_P', 'Electrical input (Hioki)'], ['COP', 'COP'],
+  ['SO_TT32', 'EWT'], ['SO_TT33', 'LWT'], ['SPLIT', 'Water ΔT'],
+  ['SO_VF31', 'Water flow'], ['SO_VS31', 'Pump speed'], ['PX_AMB', 'Ambient air'],
+];
+const kpiEls = {};
+for (const [k, name] of KPI) {
+  const d = document.createElement('div');
+  d.className = `kpi k-${k}`;
+  d.innerHTML = `<span>${name}</span><b>—</b><i>${chMeta(k).unit || ''}</i>`;
+  d.title = chMeta(k).desc || '';
+  $('#kpis').appendChild(d);
+  kpiEls[k] = d.querySelector('b');
+}
+const CIRC = [
+  ['HZ', 'Compressor', 0], ['A', 'Inverter current', 1], ['PEST', 'Power ≈ (√3·V·I·PF)', 2],
+  ['DIS', 'Discharge', 1], ['SUC', 'Suction', 1], ['TEV', 'Evaporating', 1], ['SH', 'Superheat', 1],
+  ['LP', 'Low pressure', 2], ['EEV', 'EEV position', 0], ['COIL', 'Coil', 1], ['AF', 'Antifreeze / liquid', 1], ['APP', 'Air − evap', 1],
+];
+function circUnit(k) { return chMeta(`C1_${k}`).unit || ''; }
+const STAB = [
+  ['SO_TT32', 0.3], ['SO_TT33', 0.3], ['SO_VF31', 1.5], ['Q', 2.0], ['HK_P', 2.0], ['COP', 2.5], ['PX_AMB', 1.0], ['C1_HZ', 2.0], ['C2_HZ', 2.0],
+];
+// threshold: temperatures = sd in K; others = sd as % of mean (indicative only)
+
+function renderPanel() {
+  const w = S.win; if (!w) return;
+  const t = S.current || {};
+  $('#p-title').textContent = t.title || '—';
+  $('#p-sub').textContent = S.live
+    ? `${tfmt.format(new Date(w.t0))} – ${tfmt.format(new Date(w.t0 + w.n * w.step * 1000))} NZDT (live)`
+    : `${dfmt.format(new Date(w.t0))} · ${tfmt.format(new Date(w.t0)).slice(0, 5)}–${tfmt.format(new Date(w.t0 + w.n * w.step * 1000)).slice(0, 5)} NZDT · ${t.point || ''}`;
+  for (const [k] of KPI) {
+    const v = get(k);
+    kpiEls[k].textContent = fmt(v, chMeta(k).dp ?? 1);
+    if (chMeta(k).unit === '°C') kpiEls[k].style.color = cssTemp(v); else kpiEls[k].style.color = '';
+  }
+  $('#circ').innerHTML = `<tr><th></th><th>Circuit 1</th><th>Circuit 2</th><th></th></tr>` + CIRC.map(([k, name, dp]) =>
+    `<tr><td>${name}</td><td>${fmt(get(`C1_${k}`), dp)}</td><td>${fmt(get(`C2_${k}`), dp)}</td><td class="u">${circUnit(k)}</td></tr>`).join('');
+  $('#stab').innerHTML = `<tr><th></th><th>mean</th><th>± sd</th><th>drift</th><th></th></tr>` + STAB.map(([k, lim]) => {
+    const st = w.stats(k), m = chMeta(k), dp = m.dp ?? 1;
+    const isT = m.unit === '°C';
+    const metric = isT ? st.sd : (100 * st.sd) / Math.abs(st.mean);
+    const ok = Number.isFinite(metric) ? (metric <= lim ? 'ok' : metric <= 2 * lim ? 'warn' : 'bad') : '';
+    return `<tr><td>${m.label}${m.unit ? ` <i>${m.unit}</i>` : ''}</td><td>${fmt(st.mean, dp)}</td><td>${fmt(st.sd, Math.max(dp, 2))}</td><td>${st.drift >= 0 ? '+' : ''}${fmt(st.drift, Math.max(dp, 2))}</td><td><span class="dot ${ok}" title="${isT ? `sd ≤ ${lim} K` : `sd ≤ ${lim} % of mean`} (indicative)"></span></td></tr>`;
+  }).join('');
+}
+
+const charts = [];
+const onSeek = (f) => { if (S.live) return; S.f = f; S.playing = false; syncPlay(); };
+charts.push(new Chart($('#charts'), 'Capacity & power (kW)', [{ key: 'Q', color: '#ff8a4c', label: 'Q' }, { key: 'HK_P', color: '#7cc4ff', label: 'P (Hioki)' }], onSeek));
+charts.push(new Chart($('#charts'), 'Water (°C)', [{ key: 'SO_TT32', color: '#4fb3ff', label: 'EWT' }, { key: 'SO_TT33', color: '#ff6b5c', label: 'LWT' }], onSeek));
+charts.push(new Chart($('#charts'), 'Compressors (Hz)', [{ key: 'C1_HZ', color: '#c9f27b', label: 'Comp 1' }, { key: 'C2_HZ', color: '#f2c94c', label: 'Comp 2' }], onSeek));
+charts.push(new Chart($('#charts'), 'Superheat (K)', [{ key: 'C1_SH', color: '#c9f27b', label: 'SH 1' }, { key: 'C2_SH', color: '#f2c94c', label: 'SH 2' }], onSeek));
+charts.push(new Chart($('#charts'), 'COP', [{ key: 'COP', color: '#b48cff', label: 'COP' }], onSeek));
+
+// ------------------------------------------------------------------ playback bar
+const scrub = $('#scrub');
+function syncPlay() {
+  $('#pp').textContent = S.playing ? '❚❚' : '▶';
+  if (S.win) scrub.value = Math.round((S.f / Math.max(1, S.win.n - 1)) * 1000);
+  $('#ptime').textContent = S.win ? `${tfmt.format(new Date(S.win.time(S.f)))} NZDT` : '—';
+}
+$('#pp').onclick = () => { if (S.live) return; if (S.win && S.f >= S.win.n - 1) S.f = 0; S.playing = !S.playing; syncPlay(); };
+scrub.addEventListener('input', () => { if (!S.win || S.live) return; S.f = (scrub.value / 1000) * (S.win.n - 1); S.playing = false; syncPlay(); });
+document.querySelectorAll('#speed button').forEach((b) => {
+  b.onclick = () => { S.speed = Number(b.dataset.s); document.querySelectorAll('#speed button').forEach((x) => x.classList.toggle('on', x === b)); };
+});
+document.querySelectorAll('#valmode button').forEach((b) => {
+  b.onclick = () => { S.mode = b.dataset.v; document.querySelectorAll('#valmode button').forEach((x) => x.classList.toggle('on', x === b)); };
+});
+const LABEL_MODES = ['auto', 'all', 'off'];
+let labelMode = 'auto';
+function cycleLabels() {
+  labelMode = LABEL_MODES[(LABEL_MODES.indexOf(labelMode) + 1) % 3];
+  plant.setLabelMode(labelMode);
+  $('#labels').textContent = `Labels: ${labelMode}`;
+}
+$('#labels').onclick = cycleLabels;
+$('#fullscreen').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  const n = Number(e.key);
+  if (n >= 1 && n <= VIEWS.length) goView(VIEWS[n - 1].id);
+  else if (e.key === ' ') { e.preventDefault(); $('#pp').click(); }
+  else if (e.key.toLowerCase() === 'l') cycleLabels();
+  else if (e.key.toLowerCase() === 'f') $('#fullscreen').click();
+});
+
+// CSV of the whole window (engineering units + derived values)
+$('#csv').onclick = () => {
+  const w = S.win; if (!w) return;
+  const keys = Object.keys(w.ch);
+  const head = ['time_utc', 'time_nzdt', ...keys.map((k) => `${k} [${chMeta(k).unit || '-'}]`)];
+  const rows = [head.join(',')];
+  for (let i = 0; i < w.n; i++) {
+    const t = new Date(w.time(i));
+    rows.push([t.toISOString(), tfmt.format(t), ...keys.map((k) => { const v = w.ch[k][i]; return v == null ? '' : +v.toFixed(4); })].join(','));
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' }));
+  a.download = `phinix_${(S.current && S.current.id) || 'window'}.csv`;
+  a.click();
+};
+
+// called whenever a new window arrives
+function onWindow() { renderPanel(); syncPlay(); }
+
+// ------------------------------------------------------------------ loop
+const clock = new THREE.Clock();
+let acc = 0;
+function frame() {
+  const dt = Math.min(0.1, clock.getDelta()), t = clock.elapsedTime;
+  if (S.win && S.playing && !S.live) {
+    S.f += (dt * S.speed) / S.win.step;
+    if (S.f >= S.win.n - 1) { S.f = S.win.n - 1; S.playing = false; }
+  }
+  if (fly) {
+    fly.t = Math.min(1, fly.t + dt / 1.4);
+    const e = fly.t < 0.5 ? 4 * fly.t ** 3 : 1 - (-2 * fly.t + 2) ** 3 / 2;
+    camera.position.lerpVectors(fly.from.pos, fly.to.pos, e);
+    controls.target.lerpVectors(fly.from.tgt, fly.to.tgt, e);
+    if (fly.t >= 1) fly = null;
+  }
+  controls.update();
+  plant.update(get, dt, t);
+  acc += dt;
+  if (acc > 0.25) {
+    acc = 0;
+    plant.updateLabels(get);
+    if (S.win) { renderPanel(); syncPlay(); for (const c of charts) c.draw(S.win, S.f); }
+  }
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+// ------------------------------------------------------------------ boot
+function start() {
+  renderList();
+  const h = new URLSearchParams(location.hash.slice(1));
+  const want = h.get('test');
+  if (want === 'live') startLive();
+  else openTest(want || S.index.tests[0].id).catch((e) => setStatus('LOAD ERROR', 'err') || console.error(e));
+}
+
+(async function boot() {
+  resize();
+  const h = new URLSearchParams(location.hash.slice(1));
+
+  await loadChannels();
+  plant = new Plant(scene);
+  plant.setLabelMode(labelMode);
+  goView(h.get("view") || "overview", true);
+  frame();
+  const tok = tokenFromUrl();
+  if (!tok) { $('#lock').hidden = false; return; }
+  try { await unlock(tok); start(); }
+  catch (e) { console.warn(e); tokenStore.clear(); $('#lock').hidden = false; $('#lock-err').textContent = 'The saved key no longer opens this data.'; }
+})();

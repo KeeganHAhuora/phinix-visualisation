@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>PHINIX test viewer · Ahuora</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="stage"></div>
+
+  <header id="top">
+    <div class="brand">
+      <span class="logo">PHINIX</span>
+      <span class="name">R290 twin-circuit air-source heat pump<small>Ahuora lab · heat rejected to Lab Cooler 2</small></span>
+    </div>
+    <nav id="views"></nav>
+    <div class="tools">
+      <div class="seg" id="valmode" title="Show instant values or the 15-minute window mean">
+        <button data-v="inst" class="on">Instant</button><button data-v="mean">Window mean</button>
+      </div>
+      <button id="labels" title="Label mode (L)">Labels: auto</button>
+      <button id="fullscreen" title="Fullscreen (F)">⛶</button>
+      <span id="status" class="pill">LOCKED</span>
+    </div>
+  </header>
+
+  <aside id="tests">
+    <h3>Test points</h3>
+    <button id="live-item" class="test live"><span class="dot"></span><b>Live</b><small>Rolling 15 min from InfluxDB</small></button>
+    <div id="test-list"></div>
+    <div id="test-notes"></div>
+  </aside>
+
+  <aside id="panel">
+    <div id="p-head"><h2 id="p-title">—</h2><p id="p-sub"></p></div>
+    <div id="kpis"></div>
+    <h3>Circuits</h3>
+    <table id="circ"></table>
+    <h3>Stability over the window <small>mean ± sd · drift</small></h3>
+    <table id="stab"></table>
+    <h3>Trends <small>click to seek · dashed = window mean</small></h3>
+    <div id="charts"></div>
+    <div class="actions"><button id="csv">⤓ Download window CSV</button></div>
+  </aside>
+
+  <div id="play">
+    <button id="pp" title="Play / pause (space)">▶</button>
+    <div class="seg" id="speed">
+      <button data-s="1">1×</button><button data-s="10" class="on">10×</button><button data-s="30">30×</button><button data-s="60">60×</button>
+    </div>
+    <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Position in the test window">
+    <span id="ptime">—</span>
+  </div>
+
+  <footer id="legend">
+    <div class="scale"><span>−10 °C</span><div class="bar"></div><span>85 °C</span></div>
+    <div class="keys">
+      <span><i class="sw water"></i>Water</span>
+      <span><i class="sw liq"></i>R290 liquid</span>
+      <span><i class="sw vap"></i>R290 vapour</span>
+      <span><i class="sw tp"></i>Two-phase</span>
+      <span><i class="sw air"></i>Air</span>
+    </div>
+    <div class="hint">Drag to orbit · scroll to zoom · 1–6 views · space play · L labels</div>
+  </footer>
+
+  <div id="lock" hidden>
+    <form id="lock-form">
+      <div class="logo big">PHINIX</div>
+      <h2>Shared test viewer</h2>
+      <p>This page needs the share link you were sent. Paste the full link or just the access key.</p>
+      <input id="lock-input" type="password" autocomplete="off" placeholder="https://…#k=…  or access key" required>
+      <p id="lock-err" class="err"></p>
+      <button class="primary">Open</button>
+    </form>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
