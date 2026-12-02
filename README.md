@@ -32,9 +32,9 @@ The `#k=` part never reaches a server. The page saves it in that browser and the
 Without it, the page shows a lock screen. The token lives in `.share_token`, which is git-ignored and kept in
 the OneDrive folder only.
 
-**Important:** the encrypted index also carries the InfluxDB read token used for Live mode. Anyone with the share
-link can therefore read the `data` bucket. Before you share the link outside the team, swap in a dedicated
-read-only token, re-export, and rotate with `--new-token` to revoke old links.
+**Important:** the encrypted index also carries an InfluxDB read token for Live mode, taken from `~/.influx_token_viz` (falls back to `~/.influx_token`). Anyone with the share link can read the `data` bucket with it. InfluxDB OSS cannot scope a token below a bucket, so use a dedicated token you can revoke without breaking other tools.
+
+Rotate the share link with `--new-token`.
 
 ## Adding a test point
 
@@ -64,7 +64,7 @@ air approach = ambient − evaporating, Carnot COP = (LWT+273.15)/(LWT − ambie
 
 ## Assumptions to check
 
-- The loop order (PHINIX → SO-TT33 → Lab Cooler 2 → SO-TT31 → pump / SO-VF31 → SO-TT32 → PHINIX) and the
+- PHINIX sensor positions follow the agreed sensor-location diagram (circle = Modbus, square = PLC, diamond = calculated). The loop order (PHINIX → SO-TT33 → Lab Cooler 2 → SO-TT31 → pump / SO-VF31 → SO-TT32 → PHINIX) and the
   sensor positions are set in `js/plant.js`. Each sensor is one `this.sensor(...)` call, so moving one takes one line.
 - The PHINIX internals (compressor, BPHE, EEV and coil placement) are schematic, not to scale.
 - 2034/2035 as EEV steps and 2059/2063 as the liquid / antifreeze sensors are inferred, not confirmed.

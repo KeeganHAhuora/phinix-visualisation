@@ -211,7 +211,9 @@ export class Plant {
   sensor(group, key, at, off = [0, 2, 0], opts = {}) {
     const meta = chMeta(key);
     const p = v3(at), q = p.clone().add(v3(off));
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12),
+    const src = opts.calc ? 'calc' : meta.group === 'plc' ? 'plc' : 'mb';
+    const geo = src === 'calc' ? new THREE.OctahedronGeometry(0.42) : src === 'plc' ? new THREE.BoxGeometry(0.5, 0.5, 0.5) : new THREE.SphereGeometry(0.28, 16, 12);
+    const ball = new THREE.Mesh(geo,
       new THREE.MeshStandardMaterial({ color: INST[meta.unit] ?? 0xffffff, emissive: INST[meta.unit] ?? 0xffffff, emissiveIntensity: 0.35 }));
     ball.position.copy(p);
     this.root.add(ball);
@@ -219,7 +221,7 @@ export class Plant {
       new THREE.LineBasicMaterial({ color: 0x9fb0c4, transparent: true, opacity: 0.55 }));
     this.root.add(line);
     const el = document.createElement('div');
-    el.className = `tag u-${(meta.unit || 'x').replace(/[^a-z]/gi, '') || 'x'}`;
+    el.className = `tag u-${(meta.unit || 'x').replace(/[^a-z]/gi, '') || 'x'} src-${src}`;
     el.innerHTML = `<b>${opts.label || meta.label}</b><span class="v">—</span><i>${meta.unit}</i>`;
     el.title = `${meta.desc}${meta.topic ? ` · ${meta.topic}` : meta.reg ? ` · device ${meta.dev} reg ${meta.reg}` : meta.field ? ` · Hioki ${meta.field}` : ''}`;
     const obj = new CSS2DObject(el);
@@ -398,13 +400,19 @@ export class Plant {
       { kind: 'vap', r: 0.28, tA: `${C}_SUC`, flow: rFlow, speed: 1.6 });
 
     // --- sensors
-    this.sensor(g, `${C}_DIS`, [X(6.5), 9.6, 1.5], [X(-0.6), 2.4, 0], { main: true });
-    this.sensor(g, `${C}_SUC`, [X(10.6), 5.4, -0.6], [X(2.6), 1.8, 0.6], { main: true });
-    this.sensor(g, `${C}_LP`, [X(10.6), 4.6, -2.0], [X(2.8), -0.6, -0.6]);
-    this.sensor(g, `${C}_AF`, [X(5.8), 6.0, 5.2], [X(-1.2), 0.4, 2.2]);
+    // (3) exhaust on the discharge line just after the compressor
+    this.sensor(g, `${C}_DIS`, [X(8), 8.7, 1.5], [X(-2.6), 1.6, 0.4], { main: true });
+    // (4) antifreeze: refrigerant liquid pipe at the plate HX outlet, before the EEV
+    this.sensor(g, `${C}_AF`, [X(5.1), 1.8, 5.2], [X(-0.4), -1.0, 2.4]);
     this.sensor(g, `${C}_EEV`, [X(5.8), 10.6, 3.0], [X(-2.6), 1.6, 1.4], { main: true });
-    this.sensor(g, `${C}_TEV`, [X(5.8), 14.8, 3.0], [X(-2.2), 0.6, 1.4]);
-    this.sensor(g, `${C}_COIL`, [X(8.0), 10.5, -4.2], [X(0.8), -1.4, 2.6]);
+    // (5) coil sensor clipped to a coil tube, likely on the distributor side
+    this.sensor(g, `${C}_COIL`, [X(2.6), 16.5, -4.2], [X(0.6), 1.8, 2.4]);
+    // (10) evaporating: not a sensor, R290 saturation at LP calculated by the PHINIX
+    this.sensor(g, `${C}_TEV`, [X(10.6), 4.0, -2.0], [X(2.8), -1.0, -0.8], { calc: true });
+    // (9) low-pressure transducer on the suction pipe
+    this.sensor(g, `${C}_LP`, [X(10.6), 5.4, -0.8], [X(2.8), 1.6, 0.2]);
+    // (8) suction temperature at the compressor inlet
+    this.sensor(g, `${C}_SUC`, [X(9.9), 1.2, 1.5], [X(2.2), -0.6, 2.6], { main: true });
 
     // --- compressor / inverter card (Hz, current, voltage, est. power)
     this.card(g, [X(8), 0.5, 12], `comp ${s < 0 ? 'left' : 'right'}`, (get) => `
@@ -424,16 +432,17 @@ export class Plant {
     const vf = (get) => clamp(nz(get('SO_VF31')) / 150);
     const half = (get) => vf(get) * 0.5;
     // inlet main → tee → both condensers (parallel)
-    this.pipe(g, [[-14, 1.0, 7.4], [-14, 1.0, 5.9], [0, 1.0, 5.9]], { kind: 'water', r: 0.42, tA: 'SO_TT32', flow: vf });
+    this.pipe(g, [[-14, 1.0, 7.4], [-14, 1.0, 5.9], [-2.7, 1.0, 5.9]], { kind: 'water', r: 0.42, tA: 'SO_TT32', tB: 'PX_WIN', flow: vf });
     this.pipe(g, [[-14, 2.2, 9.5], [-14, 1.0, 9.5], [-14, 1.0, 7.4]], { kind: 'water', r: 0.42, tA: 'SO_TT32', flow: vf });
-    for (const s of [-1, 1]) {
-      this.pipe(g, [[0, 1.0, 5.9], [s * 2.7, 1.0, 5.9], [s * 2.7, 1.8, 5.9], [s * 2.7, 1.8, 4.75]], { kind: 'water', r: 0.3, tA: 'PX_WIN', flow: half });
-      this.pipe(g, [[s * 2.7, 7.4, 4.75], [s * 2.7, 7.4, 5.9], [s * 2.7, 8.4, 5.9], [0, 8.4, 5.9]], { kind: 'water', r: 0.3, tA: 'PX_WOUT', flow: half });
-    }
-    this.box(MAT.steel, [0.9, 0.9, 0.9], [0, 1.0, 5.9]);
-    this.box(MAT.steel, [0.9, 0.9, 0.9], [0, 8.4, 5.9]);
+    // tee at x = -2.7: plate HX 1 takes off straight up, plate HX 2 is fed along the header
+    this.pipe(g, [[-2.7, 1.0, 5.9], [-2.7, 1.8, 5.9], [-2.7, 1.8, 4.75]], { kind: 'water', r: 0.3, tA: 'PX_WIN', flow: half });
+    this.pipe(g, [[-2.7, 1.0, 5.9], [2.7, 1.0, 5.9], [2.7, 1.8, 5.9], [2.7, 1.8, 4.75]], { kind: 'water', r: 0.3, tA: 'PX_WIN', flow: half });
+    this.pipe(g, [[-2.7, 7.4, 4.75], [-2.7, 7.4, 5.9], [-2.7, 8.4, 5.9]], { kind: 'water', r: 0.3, tA: 'PX_WOUT', flow: half });
+    this.pipe(g, [[2.7, 7.4, 4.75], [2.7, 7.4, 5.9], [2.7, 8.4, 5.9], [-2.7, 8.4, 5.9]], { kind: 'water', r: 0.3, tA: 'PX_WOUT', flow: half });
+    this.box(MAT.steel, [0.9, 0.9, 0.9], [-2.7, 1.0, 5.9]);
+    this.box(MAT.steel, [0.9, 0.9, 0.9], [-2.7, 8.4, 5.9]);
     // outlet main → Lab Cooler 2 hot inlet
-    this.pipe(g, [[0, 8.4, 5.9], [-26.2, 8.4, 5.9], [-26.2, 8.4, 3.7]], { kind: 'water', r: 0.42, tA: 'PX_WOUT', tB: 'SO_TT33', flow: vf });
+    this.pipe(g, [[-2.7, 8.4, 5.9], [-26.2, 8.4, 5.9], [-26.2, 8.4, 3.7]], { kind: 'water', r: 0.42, tA: 'PX_WOUT', tB: 'SO_TT33', flow: vf });
     // Lab Cooler 2 hot outlet → SO-TT31 → pump → flow meter → back
     this.pipe(g, [[-26.2, 2.2, 3.7], [-26.2, 2.2, 9.5], [-20.2, 2.2, 9.5]], { kind: 'water', r: 0.42, tA: 'SO_TT31', flow: vf });
     this.pipe(g, [[-17.6, 2.2, 9.5], [-14, 2.2, 9.5]], { kind: 'water', r: 0.42, tA: 'SO_TT31', tB: 'SO_TT32', flow: vf });
@@ -459,9 +468,13 @@ export class Plant {
     this.sensor(g, 'SO_VS31', [-18.9, 3.2, 9.5], [-1.4, 3.6, 1.4], { main: true });
     this.sensor(g, 'SO_VF31', [-16.2, 4.1, 9.5], [1.6, 2.6, 1.0], { main: true });
     this.sensor(g, 'SO_TT32', [-14, 1.0, 8.2], [-2.2, 2.0, 1.4], { main: true });
-    this.sensor('unit', 'PX_WIN', [-10.5, 1.0, 5.9], [0.6, 2.0, 2.2]);
-    this.sensor('unit', 'PX_WOUT', [-10.5, 8.4, 5.9], [0.6, 2.0, 1.4]);
-    this.sensor('unit', 'PX_AMB', [-12.4, 12.5, -7.5], [-1.8, 1.4, 0], { main: true });
+    // (1)/(2) PHINIX water in / out at the plate HXs (one pair, shared by both parallel HXs)
+    this.sensor('unit', 'PX_WIN', [-5.5, 1.0, 5.9], [0, 1.4, 2.6]);
+    this.sensor('unit', 'PX_WOUT', [-5.5, 8.4, 5.9], [0, 2.0, 1.6]);
+    // (7) ambient on the air inlet side of the coil
+    this.sensor('unit', 'PX_AMB', [0, 11, -8.5], [0, 2.0, -1.0], { main: true });
+    // (6) PLC fin thermocouple on the outdoor coil fins (air inlet face)
+    this.sensor('unit', 'PH_TC32', [-7, 7.5, -5.7], [-1.4, -1.6, -2.2], { main: true });
   }
 
   buildLabCooler() {

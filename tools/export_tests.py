@@ -5,8 +5,9 @@ Run:  uv run --with cryptography tools/export_tests.py
       uv run --with cryptography tools/export_tests.py --new-token   (rotate the share token)
 
 Needs:
-  ~/.influx_token   read token for bucket "data" (used for the export, and embedded
-                    encrypted in data/index.enc so the page can run live mode)
+  ~/.influx_token      read token for bucket "data" (used for the export)
+  ~/.influx_token_viz  dedicated read token for the site's live mode (embedded, encrypted, in
+                       data/index.enc). Revoke it in InfluxDB to cut off live access for all links.
   .share_token      the share token (created on first run, git-ignored). The share link is
                     https://keeganhahuora.github.io/phinix-visualisation/#k=<token>
 
@@ -37,6 +38,15 @@ ITER = 150_000
 
 def influx_token():
     return (Path.home() / ".influx_token").read_text().strip()
+
+
+def live_token():
+    """Token embedded (encrypted) for live mode: a dedicated, revocable read token if present."""
+    p = Path.home() / ".influx_token_viz"
+    if p.exists():
+        return p.read_text().strip()
+    print("WARNING: ~/.influx_token_viz not found; embedding ~/.influx_token for live mode")
+    return influx_token()
 
 
 def share_token(rotate=False):
@@ -199,7 +209,7 @@ def main():
         index.append({**t, "file": fname, "summary": summarise(d["ch"])})
     idx = {
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "influx": {**INFLUX, "token": influx_token()},
+        "influx": {**INFLUX, "token": live_token()},
         "tests": index,
     }
     (out / "index.enc").write_bytes(encrypt(key, idx))

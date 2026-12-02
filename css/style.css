@@ -136,6 +136,9 @@ td.u { color: var(--muted); font-size: 10.5px; text-align: left; }
 .tag i { font-style: normal; color: var(--muted); font-size: 10px; }
 .tag.u-Lmin { border-left-color: #5cff9a; } .tag.u-barg { border-left-color: #3cc8ff; }
 .tag.u-x { border-left-color: #d0d0d0; } .tag.u-steps { border-left-color: #c9a24a; }
+.tag.src-calc { border-style: dashed; border-left-style: solid; }
+.tag.src-calc b { font-style: italic; }
+.tag.src-plc b::after { content: ' PLC'; font-size: 9px; color: #7d8ba0; margin-left: 2px; }
 .tag.dim, .card3d.dim, .equip.dim { opacity: .28; }
 .equip { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: #93a4ba; white-space: nowrap; text-shadow: 0 1px 3px #000; font-weight: 600; transition: opacity .3s; }
 .card3d {
@@ -168,3 +171,4 @@ td.u { color: var(--muted); font-size: 10.5px; text-align: left; }
 @media (max-width: 900px) {
   #tests { display: none; } #panel { width: 300px; } #play { left: 10px; right: 320px; } .keys { display: none; }
 }
+.keys .mk { color: #ff9a3c; }
