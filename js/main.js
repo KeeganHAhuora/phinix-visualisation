@@ -48,12 +48,12 @@ controls.minDistance = 8; controls.maxDistance = 140;
 let plant = null; // built after channels.json loads (labels need the channel metadata)
 
 const VIEWS = [
-  { id: 'overview', name: 'Overview', pos: [-9, 40, 84], tgt: [-9, 4, 2], focus: null },
-  { id: 'unit', name: 'PHINIX', pos: [6, 22, 36], tgt: [0, 9, 0], focus: ['unit', 'c1', 'c2', 'water'] },
-  { id: 'c1', name: 'Circuit 1', pos: [-34, 20, 36], tgt: [-6, 6, 2], focus: ['c1', 'unit'] },
-  { id: 'c2', name: 'Circuit 2', pos: [34, 20, 36], tgt: [6, 6, 2], focus: ['c2', 'unit'] },
-  { id: 'water', name: 'Water loop & Lab Cooler 2', pos: [-26, 22, 46], tgt: [-22, 4, 4], focus: ['water', 'unit'] },
-  { id: 'elec', name: 'Electrical', pos: [36, 18, 38], tgt: [12, 6, 2], focus: ['elec', 'c1', 'c2'] },
+  { id: 'overview', name: 'Overview', pos: [-9, 44, 92], tgt: [-9, 4, 3], focus: null },
+  { id: 'unit', name: 'PHINIX', pos: [6, 26, 44], tgt: [0, 9, 1], focus: ['unit', 'c1', 'c2', 'water'] },
+  { id: 'c1', name: 'Circuit 1', pos: [-40, 22, 42], tgt: [-8, 7, 3], focus: ['c1', 'unit'] },
+  { id: 'c2', name: 'Circuit 2', pos: [40, 22, 42], tgt: [8, 7, 3], focus: ['c2', 'unit'] },
+  { id: 'water', name: 'Water loop & Lab Cooler 2', pos: [-20, 26, 56], tgt: [-14, 4, 6], focus: ['water', 'unit'] },
+  { id: 'elec', name: 'Electrical', pos: [42, 18, 40], tgt: [16, 6, 2], focus: ['elec', 'c1', 'c2'] },
 ];
 let fly = null;
 function goView(id, instant = false) {

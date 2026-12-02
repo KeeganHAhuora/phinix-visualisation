@@ -140,6 +140,9 @@ const MAT = {
 };
 const INST = { '°C': 0xff9a3c, 'L/min': 0x5cff9a, 'bar g': 0x3cc8ff, '%': 0xd0d0d0, steps: 0xc9a24a, Hz: 0xffffff };
 
+// cabinet half-width and front/back faces (1 unit = 0.1 m)
+const CAB = { X: 16, Z0: -6.2, Z1: 7.6 };
+
 export class Plant {
   constructor(scene) {
     this.scene = scene;
@@ -273,7 +276,7 @@ export class Plant {
   }
 
   buildCabinet() {
-    const X = 12.4, Z0 = -6.2, Z1 = 6.4, Y0 = 0.6, Y1 = 19;
+    const X = CAB.X, Z0 = CAB.Z0, Z1 = CAB.Z1, Y0 = 0.6, Y1 = 19;
     const posts = [[-X, Z0], [X, Z0], [-X, Z1], [X, Z1]];
     for (const [x, z] of posts) this.box(MAT.frame, [0.5, Y1 - Y0, 0.5], [x, (Y0 + Y1) / 2, z]);
     for (const y of [Y0, Y1]) {
@@ -311,25 +314,24 @@ export class Plant {
   }
 
   buildFans() {
-    for (const x of [-6, 6]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.25, 10, 64), MAT.frame);
-      ring.rotation.x = Math.PI / 2; ring.position.set(x, 20.6, 0);
-      this.root.add(ring);
-      this.cyl(MAT.glass, 4.6, 1.4, [x, 19.9, 0], this.root, 48);
-      // guard spokes
-      for (let i = 0; i < 8; i++) {
-        const sp = this.box(MAT.frame, [9.2, 0.08, 0.08], [x, 21.0, 0]);
-        sp.rotation.y = (i * Math.PI) / 8;
-      }
-      const hub = new THREE.Group(); hub.position.set(x, 20.4, 0); this.root.add(hub);
-      this.cyl(MAT.black, 0.7, 0.6, [0, 0, 0], hub);
-      for (let i = 0; i < 4; i++) {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.08, 1.4), MAT.blade);
-        b.position.set(2.2, 0, 0); b.rotation.x = 0.35;
-        const arm = new THREE.Group(); arm.rotation.y = (i * Math.PI) / 2; arm.add(b); hub.add(arm);
-      }
-      this.spin.push({ obj: hub, axis: 'y', speed: (get) => (nz(get('FAN_RPM')) / 60) * 2 * Math.PI * 0.12 });
+    // the PHINIX has one large top fan, centred over both coils
+    const R = 5.8, x = 0;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(R, 0.28, 10, 72), MAT.frame);
+    ring.rotation.x = Math.PI / 2; ring.position.set(x, 20.6, 0);
+    this.root.add(ring);
+    this.cyl(MAT.glass, R, 1.4, [x, 19.9, 0], this.root, 56);
+    for (let i = 0; i < 10; i++) {
+      const sp = this.box(MAT.frame, [2 * R, 0.08, 0.08], [x, 21.0, 0]);
+      sp.rotation.y = (i * Math.PI) / 10;
     }
+    const hub = new THREE.Group(); hub.position.set(x, 20.4, 0); this.root.add(hub);
+    this.cyl(MAT.black, 0.9, 0.7, [0, 0, 0], hub);
+    for (let i = 0; i < 5; i++) {
+      const bl = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.08, 1.7), MAT.blade);
+      bl.position.set(2.9, 0, 0); bl.rotation.x = 0.35;
+      const arm = new THREE.Group(); arm.rotation.y = (i * 2 * Math.PI) / 5; arm.add(bl); hub.add(arm);
+    }
+    this.spin.push({ obj: hub, axis: 'y', speed: (get) => (nz(get('FAN_RPM')) / 60) * 2 * Math.PI * 0.12 });
     this.card('unit', [0, 25, 0], 'small', (get) =>
       `<h4>Fan</h4><div class="row"><b>${fmt(get('FAN_RPM'), 0)}</b><i>rpm</i><b>${fmt(get('FAN_W'), 0)}</b><i>W</i></div>`, false);
   }
@@ -339,8 +341,11 @@ export class Plant {
     const n = s < 0 ? 1 : 2, C = `C${n}`, g = `c${n}`;
     const X = (x) => s * x;
     const hz = (get) => clamp(nz(get(`${C}_HZ`)) / 110);
+    // layout (outer → inner): accumulator X(13.8), compressor X(11), liquid riser X(7.2), condenser X(5) with
+    // refrigerant ports on its outer column X(5.8) and water ports on its inner column X(4.2); EEV above the condenser.
+    const XC = 11, XA = 13.8, XR = 7.2, XH = 5, XP = 5.8, XW = 4.2, ZR = 6.0, YE = 12.4;
     // --- compressor (DC inverter, vertical shell)
-    const comp = new THREE.Group(); comp.position.set(X(8), 0.8, 1.5); this.root.add(comp);
+    const comp = new THREE.Group(); comp.position.set(X(XC), 0.8, 1.5); this.root.add(comp);
     this.cyl(MAT.comp, 1.6, 5, [0, 2.6, 0], comp);
     const dome = new THREE.Mesh(new THREE.SphereGeometry(1.6, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), MAT.comp);
     dome.position.set(0, 5.1, 0); comp.add(dome);
@@ -349,80 +354,80 @@ export class Plant {
     this.cyl(MAT.black, 0.9, 0.5, [0, 3.6, 1.55], comp, 24).rotation.x = Math.PI / 2; // terminal box
     for (const [fx, fz] of [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]]) this.cyl(MAT.frame, 0.25, 0.5, [fx, -0.9, fz], comp, 12);
     // accumulator
-    this.cyl(MAT.comp, 0.7, 3.2, [X(10.6), 3.4, 1.5]);
+    this.cyl(MAT.comp, 0.7, 3.2, [X(XA), 3.4, 1.5]);
     this.updaters.push((get, dt, t) => {
       const a = hz(get) * 0.05;
-      comp.position.x = X(8) + Math.sin(t * 2 * Math.PI * nz(get(`${C}_HZ`)) / 6) * a;
+      comp.position.x = X(XC) + Math.sin(t * 2 * Math.PI * nz(get(`${C}_HZ`)) / 6) * a;
       comp.position.z = 1.5 + Math.cos(t * 2 * Math.PI * nz(get(`${C}_HZ`)) / 7) * a;
     });
-    this.equipLabel(g, `Compressor ${n}`, [X(8), 8.2, 4.2]);
+    this.equipLabel(g, `Compressor ${n}`, [X(XC + 0.6), 8.6, 4.2]);
 
     // --- condenser BPHE (refrigerant on the outer half, water on the inner half)
-    const cx = X(3.5);
+    const cx = X(XH);
     this.hxBlock(g, [2.6, 7, 1.4], [cx, 4.6, 3.2],
       s < 0 ? [`${C}_DIS`, `${C}_AF`, 'PX_WOUT', 'PX_WIN'] : ['PX_WOUT', 'PX_WIN', `${C}_DIS`, `${C}_AF`], 30);
-    for (const [px, py] of [[X(4.3), 7.4], [X(4.3), 1.8], [X(2.7), 7.4], [X(2.7), 1.8]]) this.cyl(MAT.steel, 0.34, 0.9, [px, py, 4.3], this.root, 16).rotation.x = Math.PI / 2;
-    this.equipLabel(g, `Condenser ${n} (BPHE)`, [cx, 9.0, 5.6]);
+    for (const [px, py] of [[X(XP), 7.4], [X(XP), 1.8], [X(XW), 7.4], [X(XW), 1.8]]) this.cyl(MAT.steel, 0.34, 0.9, [px, py, 4.3], this.root, 16).rotation.x = Math.PI / 2;
+    this.equipLabel(g, `Condenser ${n} (BPHE)`, [cx, 4.6, 7.0]);
 
-    // --- EEV
-    // low down on the liquid riser at the front, well clear of the discharge line (y 7.4-9.6)
-    const eev = new THREE.Group(); eev.position.set(X(5.8), 4.4, 4.75); this.root.add(eev);
+    // --- EEV, mounted above the condenser (discharge line stays at y ≤ 9.3, behind and over the plate HX)
+    const eev = new THREE.Group(); eev.position.set(X(XH), YE, 4.75); this.root.add(eev);
     this.cyl(MAT.brass, 0.45, 1.6, [0, 0.8, 0], eev, 16);
     // stepper-motor head sticks out sideways so the two-phase line can leave the top of the body
-    const head = new THREE.Group(); head.position.set(s * 1.0, 0.8, 0); eev.add(head);
+    const head = new THREE.Group(); head.position.set(-s * 1.0, 0.8, 0); eev.add(head);
     this.cyl(MAT.black, 0.6, 1.2, [0, 0, 0], head, 20).rotation.z = Math.PI / 2;
-    this.box(MAT.orange, [0.12, 0.9, 0.12], [s * 0.62, 0, 0.45], head);
+    this.box(MAT.orange, [0.12, 0.9, 0.12], [-s * 0.62, 0, 0.45], head);
     // the orange index mark turns with the step count, so valve movement is visible
     this.spin.push({ obj: head, axis: 'x', speed: () => 0, angle: (get) => nz(get(`${C}_EEV`)) / 480 * Math.PI * 4 });
-    this.equipLabel(g, `EEV ${n}`, [X(7.4), 4.2, 6.6]);
+    this.equipLabel(g, `EEV ${n}`, [X(XH - 1.2), YE + 2.6, 6.2]);
 
     // --- coil (circuit's half of the back face) + serpentine tube
     const coilMat = new THREE.MeshStandardMaterial({ color: 0x7f8c9a, metalness: 0.4, roughness: 0.5, transparent: true, opacity: 0.55, map: finTexture() });
-    const coil = this.box(coilMat, [11.2, 15.5, 1.2], [X(6.0), 10.0, -5.0]);
+    const coil = this.box(coilMat, [14.6, 15.5, 1.2], [X(8.1), 10.0, -5.0]);
     coil.renderOrder = 1;
     this.updaters.push((get) => { const c = tempRGB(get(`${C}_COIL`)); coilMat.color.setRGB(0.45 + c[0] * 0.55, 0.45 + c[1] * 0.55, 0.45 + c[2] * 0.55); });
-    this.equipLabel(g, `Air coil ${n} (evaporator)`, [X(6), 18.4, -6.6]);
+    this.equipLabel(g, `Air coil ${n} (evaporator)`, [X(8), 18.4, -6.6]);
 
     // --- refrigerant pipes
     const rFlow = (get) => hz(get);
-    // discharge: dome → condenser top (outer port)
-    this.pipe(g, [[X(8), 7.4, 1.5], [X(8), 9.6, 1.5], [X(4.3), 9.6, 1.5], [X(4.3), 9.6, 4.75], [X(4.3), 7.4, 4.75]],
+    // discharge: dome → up → behind the condenser → over its top → down into the top refrigerant port
+    this.pipe(g, [[X(XC), 7.4, 1.5], [X(XC), 9.3, 1.5], [X(XP), 9.3, 1.5], [X(XP), 9.3, 4.75], [X(XP), 7.4, 4.75]],
       { kind: 'vap', r: 0.32, tA: `${C}_DIS`, flow: rFlow, speed: 1.6 });
-    // liquid: condenser bottom → riser → EEV
-    this.pipe(g, [[X(4.3), 1.8, 4.75], [X(5.8), 1.8, 4.75], [X(5.8), 4.4, 4.75]],
+    // liquid: condenser bottom port → forward → outer riser → over to the EEV above the condenser
+    this.pipe(g, [[X(XP), 1.8, 4.75], [X(XP), 1.8, ZR], [X(XR), 1.8, ZR], [X(XR), YE - 0.6, ZR], [X(XH), YE - 0.6, ZR], [X(XH), YE - 0.6, 4.75], [X(XH), YE, 4.75]],
       { kind: 'liq', r: 0.22, tA: `${C}_AF`, flow: rFlow, speed: 0.6 });
-    // two-phase: EEV → top of coil → serpentine through the coil
+    // two-phase: EEV → up → back to the inner (distributor) end of the coil → serpentine
+    const L = 1.4, R = 14.6;
     const rows = [16.5, 14.5, 12.5, 10.5, 8.5, 6.5, 4.5];
-    const serp = [[X(5.8), 6.0, 4.75], [X(5.8), 16.5, 4.75], [X(5.8), 16.5, -4.2], [X(1.0), 16.5, -4.2]];
+    const serp = [[X(XH), YE + 1.6, 4.75], [X(XH), 17.6, 4.75], [X(XH), 17.6, -4.2], [X(L), 17.6, -4.2]];
     rows.forEach((y, i) => {
-      const xa = i % 2 === 0 ? X(1.0) : X(11.0), xb = i % 2 === 0 ? X(11.0) : X(1.0);
-      if (i) serp.push([xa, y, -4.2]);
+      const xa = i % 2 === 0 ? X(L) : X(R), xb = i % 2 === 0 ? X(R) : X(L);
+      serp.push([xa, y, -4.2]);
       serp.push([xb, y, -4.2]);
     });
     this.pipe(g, serp, { kind: 'tp', r: 0.22, tA: `${C}_TEV`, tB: `${C}_SUC`, flow: rFlow, speed: 1.2, bend: 0.9 });
     // suction: coil outlet → accumulator → compressor
-    this.pipe(g, [[X(11.0), 4.5, -4.2], [X(11.0), 3.0, -4.2], [X(10.6), 3.0, -2.0], [X(10.6), 5.4, -2.0], [X(10.6), 5.4, 1.5]],
+    this.pipe(g, [[X(R), 4.5, -4.2], [X(R), 3.0, -4.2], [X(XA), 3.0, -2.0], [X(XA), 5.4, -2.0], [X(XA), 5.4, 1.5]],
       { kind: 'vap', r: 0.32, tA: `${C}_SUC`, flow: rFlow, speed: 1.6 });
-    this.pipe(g, [[X(10.6), 1.6, 1.5], [X(10.6), 1.2, 1.5], [X(9.2), 1.2, 1.5], [X(9.2), 2.6, 1.5]],
+    this.pipe(g, [[X(XA), 1.6, 1.5], [X(XA), 1.2, 1.5], [X(XC + 1.2), 1.2, 1.5], [X(XC + 1.2), 2.6, 1.5]],
       { kind: 'vap', r: 0.28, tA: `${C}_SUC`, flow: rFlow, speed: 1.6 });
 
     // --- sensors
     // (3) exhaust on the discharge line just after the compressor
-    this.sensor(g, `${C}_DIS`, [X(8), 8.7, 1.5], [X(-2.6), 1.6, 0.4], { main: true });
+    this.sensor(g, `${C}_DIS`, [X(XC), 8.6, 1.5], [X(1.6), 2.2, 0.4], { main: true });
     // (4) antifreeze: refrigerant liquid pipe at the plate HX outlet, before the EEV
-    this.sensor(g, `${C}_AF`, [X(5.1), 1.8, 4.75], [X(-0.4), -1.0, 2.6]);
-    this.sensor(g, `${C}_EEV`, [X(5.8), 5.2, 4.75], [X(1.2), 1.4, 2.4], { main: true });
+    this.sensor(g, `${C}_AF`, [X(XR), 3.2, ZR], [X(0.6), -1.2, 2.4]);
+    this.sensor(g, `${C}_EEV`, [X(XH), YE + 0.8, 4.75], [X(-2.4), 1.6, 1.6], { main: true });
     // (5) coil sensor clipped to a coil tube, likely on the distributor side
-    this.sensor(g, `${C}_COIL`, [X(2.6), 16.5, -4.2], [X(0.6), 1.8, 2.4]);
+    this.sensor(g, `${C}_COIL`, [X(3.0), 16.5, -4.2], [X(0.6), 1.8, 2.4]);
     // (10) evaporating: not a sensor, R290 saturation at LP calculated by the PHINIX
-    this.sensor(g, `${C}_TEV`, [X(10.6), 4.0, -2.0], [X(2.8), -1.0, -0.8], { calc: true });
+    this.sensor(g, `${C}_TEV`, [X(XA), 4.0, -2.0], [X(2.4), -1.0, -0.8], { calc: true });
     // (9) low-pressure transducer on the suction pipe
-    this.sensor(g, `${C}_LP`, [X(10.6), 5.4, -0.8], [X(2.8), 1.6, 0.2]);
+    this.sensor(g, `${C}_LP`, [X(XA), 5.4, -0.8], [X(2.4), 1.6, 0.2]);
     // (8) suction temperature at the compressor inlet
-    this.sensor(g, `${C}_SUC`, [X(9.9), 1.2, 1.5], [X(2.2), -0.6, 2.6], { main: true });
+    this.sensor(g, `${C}_SUC`, [X(XC + 1.9), 1.2, 1.5], [X(1.8), -0.6, 2.6], { main: true });
 
     // --- compressor / inverter card (Hz, current, voltage, est. power)
-    this.card(g, [X(8), 0.5, 12], `comp ${s < 0 ? 'left' : 'right'}`, (get) => `
+    this.card(g, [X(XC), 0.5, 14], `comp ${s < 0 ? 'left' : 'right'}`, (get) => `
       <h4>Compressor ${n} <small>inverter ${n}</small></h4>
       <div class="big"><b>${fmt(get(`${C}_HZ`), 0)}</b><i>Hz</i></div>
       <div class="grid">
@@ -439,46 +444,47 @@ export class Plant {
     const g = 'water';
     const vf = (get) => clamp(nz(get('SO_VF31')) / 150);
     const half = (get) => vf(get) * 0.5;
-    // inlet main → tee → both condensers (parallel)
-    this.pipe(g, [[-14, 1.0, 7.4], [-14, 1.0, 5.9], [-2.7, 1.0, 5.9]], { kind: 'water', r: 0.42, tA: 'SO_TT32', tB: 'PX_WIN', flow: vf });
-    this.pipe(g, [[-14, 2.2, 9.5], [-14, 1.0, 9.5], [-14, 1.0, 7.4]], { kind: 'water', r: 0.42, tA: 'SO_TT32', flow: vf });
-    // tee at x = -2.7: plate HX 1 takes off straight up, plate HX 2 is fed along the header
-    this.pipe(g, [[-2.7, 1.0, 5.9], [-2.7, 1.8, 5.9], [-2.7, 1.8, 4.75]], { kind: 'water', r: 0.3, tA: 'PX_WIN', flow: half });
-    this.pipe(g, [[-2.7, 1.0, 5.9], [2.7, 1.0, 5.9], [2.7, 1.8, 5.9], [2.7, 1.8, 4.75]], { kind: 'water', r: 0.3, tA: 'PX_WIN', flow: half });
-    this.pipe(g, [[-2.7, 7.4, 4.75], [-2.7, 7.4, 5.9], [-2.7, 8.4, 5.9]], { kind: 'water', r: 0.3, tA: 'PX_WOUT', flow: half });
-    this.pipe(g, [[2.7, 7.4, 4.75], [2.7, 7.4, 5.9], [2.7, 8.4, 5.9], [-2.7, 8.4, 5.9]], { kind: 'water', r: 0.3, tA: 'PX_WOUT', flow: half });
-    this.box(MAT.steel, [0.9, 0.9, 0.9], [-2.7, 1.0, 5.9]);
-    this.box(MAT.steel, [0.9, 0.9, 0.9], [-2.7, 8.4, 5.9]);
-    // outlet main → Lab Cooler 2 hot inlet
-    this.pipe(g, [[-2.7, 8.4, 5.9], [-26.2, 8.4, 5.9], [-26.2, 8.4, 3.7]], { kind: 'water', r: 0.42, tA: 'PX_WOUT', tB: 'SO_TT33', flow: vf });
-    // Lab Cooler 2 hot outlet → SO-TT31 → pump → flow meter → back
-    this.pipe(g, [[-26.2, 2.2, 3.7], [-26.2, 2.2, 9.5], [-20.2, 2.2, 9.5]], { kind: 'water', r: 0.42, tA: 'SO_TT31', flow: vf });
-    this.pipe(g, [[-17.6, 2.2, 9.5], [-14, 2.2, 9.5]], { kind: 'water', r: 0.42, tA: 'SO_TT31', tB: 'SO_TT32', flow: vf });
-    this.equipLabel(g, 'Parallel water headers', [0, 10.2, 7.6]);
-
+    // Both mains enter through the front face at the centre line. A tee on each splits (or joins) the flow
+    // left to plate HX 1 and right to plate HX 2, so the two condensers run in parallel on the water side.
+    const YI = 1.8, YO = 8.4, ZT = 5.9, XW = 4.2, ZO = 9.4, ZI = 11.4, XL = -29.2;
+    for (const s of [-1, 1]) {
+      this.pipe(g, [[0, YI, ZT], [s * XW, YI, ZT], [s * XW, YI, 4.75]], { kind: 'water', r: 0.3, tA: 'PX_WIN', flow: half });
+      this.pipe(g, [[s * XW, 7.4, 4.75], [s * XW, 7.4, ZT], [s * XW, YO, ZT], [0, YO, ZT]], { kind: 'water', r: 0.3, tA: 'PX_WOUT', flow: half });
+    }
+    this.box(MAT.steel, [1.0, 1.0, 1.0], [0, YI, ZT]);
+    this.box(MAT.steel, [1.0, 1.0, 1.0], [0, YO, ZT]);
+    // outlet main: tee → out through the front → down to a low run along the front (keeps the circuits in view)
+    // → up at Lab Cooler 2 → hot inlet
+    const YL = 3.6;
+    this.pipe(g, [[0, YO, ZT], [0, YO, ZO], [0, YL, ZO], [-26.0, YL, ZO], [-26.0, YO, ZO], [-26.0, YO, 6.0], [XL, YO, 6.0], [XL, YO, 3.7]],
+      { kind: 'water', r: 0.42, tA: 'PX_WOUT', tB: 'SO_TT33', flow: vf, bend: 1.0 });
+    // return: Lab Cooler 2 hot outlet → SO-TT31 → pump → flow meter → SO-TT32 → in through the front → tee
+    this.pipe(g, [[XL, 2.2, 3.7], [XL, 2.2, ZI], [-23.1, 2.2, ZI]], { kind: 'water', r: 0.42, tA: 'SO_TT31', flow: vf, bend: 1.0 });
+    this.pipe(g, [[-20.5, 2.2, ZI], [-1.4, 2.2, ZI], [0, YI, ZI], [0, YI, ZT]], { kind: 'water', r: 0.42, tA: 'SO_TT31', tB: 'PX_WIN', flow: vf, bend: 1.0 });
+    this.equipLabel(g, 'Water tees: split to both condensers', [0, 10.6, 8.4]);
     // source pump SO-VS31
-    const pump = new THREE.Group(); pump.position.set(-18.9, 2.2, 9.5); this.root.add(pump);
+    const pump = new THREE.Group(); pump.position.set(-21.8, 2.2, 11.4); this.root.add(pump);
     const volute = this.cyl(MAT.blue, 1.2, 1.0, [0, 0, 0], pump, 32); volute.rotation.x = Math.PI / 2;
     const motor = this.cyl(MAT.blue, 0.9, 2.4, [0, 0, -1.8], pump, 24); motor.rotation.x = Math.PI / 2;
     this.cyl(MAT.frame, 0.2, 2.2, [0, -1.1, -1], pump, 8);
     const imp = new THREE.Group(); imp.position.set(0, 0, 0.55); pump.add(imp);
     for (let i = 0; i < 6; i++) { const b = this.box(MAT.steel, [1.8, 0.14, 0.1], [0, 0, 0], imp); b.rotation.z = (i * Math.PI) / 6; }
     this.spin.push({ obj: imp, axis: 'z', speed: (get) => nz(get('SO_VS31')) * 0.25 });
-    this.equipLabel(g, 'Source pump', [-18.9, 5.4, 9.5]);
+    this.equipLabel(g, 'Source pump', [-21.8, 5.4, 11.4]);
 
     // flow meter SO-VF31 (magnetic, flanged)
-    const fm = this.cyl(MAT.steel, 0.75, 1.4, [-16.2, 2.2, 9.5], this.root, 24); fm.rotation.z = Math.PI / 2;
-    this.box(MAT.hiokiDark, [0.9, 1.1, 0.9], [-16.2, 3.5, 9.5]);
+    const fm = this.cyl(MAT.steel, 0.75, 1.4, [-18.0, 2.2, 11.4], this.root, 24); fm.rotation.z = Math.PI / 2;
+    this.box(MAT.hiokiDark, [0.9, 1.1, 0.9], [-18.0, 3.5, 11.4]);
 
     // sensors
-    this.sensor(g, 'SO_TT33', [-17, 8.4, 5.9], [0, 2.4, 0.6], { main: true });
-    this.sensor(g, 'SO_TT31', [-24, 2.2, 9.5], [-0.8, 2.6, 1.0]);
-    this.sensor(g, 'SO_VS31', [-18.9, 3.2, 9.5], [-1.4, 3.6, 1.4], { main: true });
-    this.sensor(g, 'SO_VF31', [-16.2, 4.1, 9.5], [1.6, 2.6, 1.0], { main: true });
-    this.sensor(g, 'SO_TT32', [-14, 1.0, 8.2], [-2.2, 2.0, 1.4], { main: true });
-    // (1)/(2) PHINIX water in / out at the plate HXs (one pair, shared by both parallel HXs)
-    this.sensor('unit', 'PX_WIN', [-5.5, 1.0, 5.9], [0, 1.4, 2.6]);
-    this.sensor('unit', 'PX_WOUT', [-5.5, 8.4, 5.9], [0, 2.0, 1.6]);
+    this.sensor(g, 'SO_TT33', [-14, 3.6, 9.4], [0, 2.6, 0.4], { main: true });
+    this.sensor(g, 'SO_TT31', [-26.5, 2.2, 11.4], [-0.8, 2.6, 1.0]);
+    this.sensor(g, 'SO_VS31', [-21.8, 3.2, 11.4], [-1.4, 3.6, 1.4], { main: true });
+    this.sensor(g, 'SO_VF31', [-18.0, 4.1, 11.4], [1.6, 2.6, 1.0], { main: true });
+    this.sensor(g, 'SO_TT32', [-8, 2.2, 11.4], [0, 2.4, 1.4], { main: true });
+    // (1)/(2) PHINIX water in / out: one pair on the mains just inside the front face, before the tees
+    this.sensor('unit', 'PX_WIN', [0, 1.8, 7.0], [1.6, -0.4, 2.2]);
+    this.sensor('unit', 'PX_WOUT', [0, 8.4, 7.0], [1.6, 1.6, 1.4]);
     // (7) ambient on the air inlet side of the coil
     this.sensor('unit', 'PX_AMB', [0, 11, -8.5], [0, 2.0, -1.0], { main: true });
     // (6) PLC fin thermocouple on the outdoor coil fins (air inlet face)
@@ -487,31 +493,31 @@ export class Plant {
 
   buildLabCooler() {
     const g = 'water';
-    this.hxBlock(g, [3.2, 8.4, 1.8], [-27, 5.3, 2.0], ['CW_TC23', 'CW_TC22', 'SO_TT33', 'SO_TT31'], 70);
-    for (const [px, py] of [[-26.2, 8.4], [-26.2, 2.2], [-27.8, 8.4], [-27.8, 2.2]]) this.cyl(MAT.steel, 0.42, 1.0, [px, py, 3.3], this.root, 16).rotation.x = Math.PI / 2;
+    this.hxBlock(g, [3.2, 8.4, 1.8], [-30, 5.3, 2.0], ['CW_TC23', 'CW_TC22', 'SO_TT33', 'SO_TT31'], 70);
+    for (const [px, py] of [[-29.2, 8.4], [-29.2, 2.2], [-30.8, 8.4], [-30.8, 2.2]]) this.cyl(MAT.steel, 0.42, 1.0, [px, py, 3.3], this.root, 16).rotation.x = Math.PI / 2;
     // stand
-    this.box(MAT.frame, [4.2, 0.3, 2.8], [-27, 0.9, 2.0]);
-    for (const x of [-28.8, -25.2]) this.box(MAT.frame, [0.3, 0.9, 2.4], [x, 0.45, 2.0]);
-    this.equipLabel(g, 'Lab Cooler 2 (WW-HX02)', [-27, 11.4, 2.0]);
+    this.box(MAT.frame, [4.2, 0.3, 2.8], [-30, 0.9, 2.0]);
+    for (const x of [-31.8, -28.2]) this.box(MAT.frame, [0.3, 0.9, 2.4], [x, 0.45, 2.0]);
+    this.equipLabel(g, 'Lab Cooler 2 (WW-HX02)', [-30, 11.4, 2.0]);
 
     // cooling water from / to the dry coolers (via Lab Cooler 1), CW-GV21 on the supply
     const cw = (get) => clamp(nz(get('CW_GV21')) / 100);
-    this.pipe(g, [[-46, 2.2, 4.4], [-27.8, 2.2, 4.4], [-27.8, 2.2, 3.7]], { kind: 'water', r: 0.36, tA: 'CW_TC22', flow: cw });
-    this.pipe(g, [[-27.8, 8.4, 3.7], [-27.8, 8.4, 4.4], [-46, 8.4, 4.4]], { kind: 'water', r: 0.36, tA: 'CW_TC23', flow: cw });
+    this.pipe(g, [[-49, 2.2, 4.4], [-30.8, 2.2, 4.4], [-30.8, 2.2, 3.7]], { kind: 'water', r: 0.36, tA: 'CW_TC22', flow: cw });
+    this.pipe(g, [[-30.8, 8.4, 3.7], [-30.8, 8.4, 4.4], [-49, 8.4, 4.4]], { kind: 'water', r: 0.36, tA: 'CW_TC23', flow: cw });
     // control valve
-    const vb = this.box(MAT.steel, [1.4, 1.1, 1.1], [-37, 2.2, 4.4]);
+    const vb = this.box(MAT.steel, [1.4, 1.1, 1.1], [-40, 2.2, 4.4]);
     vb.material = MAT.steel;
-    this.cyl(MAT.steel, 0.12, 1.6, [-37, 3.4, 4.4], this.root, 8);
-    const act = this.cyl(MAT.orange, 0.95, 0.9, [-37, 4.6, 4.4], this.root, 24);
+    this.cyl(MAT.steel, 0.12, 1.6, [-40, 3.4, 4.4], this.root, 8);
+    const act = this.cyl(MAT.orange, 0.95, 0.9, [-40, 4.6, 4.4], this.root, 24);
     this.updaters.push((get) => { act.position.y = 4.4 + 0.6 * clamp(nz(get('CW_GV21')) / 100); });
-    this.equipLabel(g, 'CW-GV21', [-37, 6.4, 4.4]);
-    this.equipLabel(g, '← cooling water from dry coolers (after Lab Cooler 1)', [-41, 0.6, 6.2]);
-    this.equipLabel(g, '← back to dry coolers', [-41, 10.2, 4.4]);
-    this.sensor(g, 'CW_TC22', [-31.5, 2.2, 4.4], [0, -0.2, 2.6]);
-    this.sensor(g, 'CW_TC23', [-31.5, 8.4, 4.4], [0, 2.2, 0.8]);
-    this.sensor(g, 'CW_GV21', [-37, 5.2, 4.4], [-2.0, 2.6, 0.6], { main: true });
+    this.equipLabel(g, 'CW-GV21', [-40, 6.4, 4.4]);
+    this.equipLabel(g, '← cooling water from dry coolers (after Lab Cooler 1)', [-44, 0.6, 6.2]);
+    this.equipLabel(g, '← back to dry coolers', [-44, 10.2, 4.4]);
+    this.sensor(g, 'CW_TC22', [-34.5, 2.2, 4.4], [0, -0.2, 2.6]);
+    this.sensor(g, 'CW_TC23', [-34.5, 8.4, 4.4], [0, 2.2, 0.8]);
+    this.sensor(g, 'CW_GV21', [-40, 5.2, 4.4], [-2.0, 2.6, 0.6], { main: true });
 
-    this.card(g, [-27, 14.6, 2.0], 'lc2', (get) => `
+    this.card(g, [-30, 14.6, 2.0], 'lc2', (get) => `
       <h4>Lab Cooler 2 <small>heat sink</small></h4>
       <div class="grid">
         <span>Duty</span><b>${fmt(get('Q'), 1)} kW</b>
@@ -524,24 +530,24 @@ export class Plant {
   buildElectrical() {
     const g = 'elec';
     // isolator on the right-hand side of the unit
-    this.box(MAT.panel, [0.8, 3.2, 2.4], [12.9, 10, 2]);
-    this.box(MAT.orange, [0.3, 0.9, 0.5], [13.4, 10.4, 2]);
+    this.box(MAT.panel, [0.8, 3.2, 2.4], [16.5, 10, 2]);
+    this.box(MAT.orange, [0.3, 0.9, 0.5], [17, 10.4, 2]);
     // supply cable from the floor through the CT clamps to the isolator
     const cable = (pts, r = 0.22) => {
       const path = roundedPath(pts.map(v3), 1.2);
       const m = new THREE.Mesh(new THREE.TubeGeometry(path, 80, r, 10, false), MAT.cable);
       this.root.add(m);
     };
-    cable([[24, 0.2, -4], [16, 0.2, -4], [16, 8.6, -4], [16, 8.6, 2], [13.3, 8.6, 2]], 0.3);
+    cable([[27.6, 0.2, -4], [19.6, 0.2, -4], [19.6, 8.6, -4], [19.6, 8.6, 2], [16.9, 8.6, 2]], 0.3);
     // CT clamps
     for (const z of [-2.6, -1.6, -0.6]) {
       const ct = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.18, 8, 24), MAT.hiokiDark);
-      ct.position.set(16, 8.6, z); this.root.add(ct);
+      ct.position.set(19.6, 8.6, z); this.root.add(ct);
     }
     // logger on a small stand
-    this.box(MAT.frame, [0.4, 6, 0.4], [20, 3, 2]);
-    this.box(MAT.frame, [3, 0.3, 3], [20, 0.15, 2]);
-    const body = this.box(MAT.hioki, [4.4, 3.2, 1.4], [20, 7.6, 2]);
+    this.box(MAT.frame, [0.4, 6, 0.4], [23.6, 3, 2]);
+    this.box(MAT.frame, [3, 0.3, 3], [23.6, 0.15, 2]);
+    const body = this.box(MAT.hioki, [4.4, 3.2, 1.4], [23.6, 7.6, 2]);
     body.rotation.y = -0.35;
     const screen = document.createElement('canvas'); screen.width = 256; screen.height = 160;
     const tex = new THREE.CanvasTexture(screen); tex.colorSpace = THREE.SRGBColorSpace;
@@ -563,10 +569,10 @@ export class Plant {
       tex.needsUpdate = true;
     });
     // CT leads
-    for (const z of [-2.6, -1.6, -0.6]) cable([[16, 8.0, z], [17.5, 6, z], [19, 6.2, 1.6]], 0.06);
-    this.equipLabel(g, 'Hioki power logger (meter1)', [20, 10.4, 2]);
-    this.equipLabel(g, 'Isolator · 400 V 3φ supply', [13.5, 12.6, 2]);
-    this.card(g, [24.5, 8, 3], 'hioki', (get) => `
+    for (const z of [-2.6, -1.6, -0.6]) cable([[19.6, 8.0, z], [21.1, 6, z], [22.6, 6.2, 1.6]], 0.06);
+    this.equipLabel(g, 'Hioki power logger (meter1)', [23.6, 10.4, 2]);
+    this.equipLabel(g, 'Isolator · 400 V 3φ supply', [17.1, 12.6, 2]);
+    this.card(g, [28.1, 8, 3], 'hioki', (get) => `
       <h4>Hioki logger <small>whole unit</small></h4>
       <div class="big"><b>${fmt(get('HK_P'), 2)}</b><i>kW</i></div>
       <div class="grid">
@@ -584,7 +590,7 @@ export class Plant {
     const N = 700;
     const pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
     const seed = Array.from({ length: N }, () => ({
-      p: Math.random(), x: (Math.random() * 2 - 1) * 11, y: 2 + Math.random() * 15, j: Math.random(),
+      p: Math.random(), x: (Math.random() * 2 - 1) * 14.5, y: 2 + Math.random() * 15, j: Math.random(),
     }));
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -599,13 +605,13 @@ export class Plant {
       for (let i = 0; i < N; i++) {
         const s = seed[i];
         s.p = (s.p + dt * sp * (0.8 + 0.4 * s.j)) % 1;
-        const p = s.p, fx = s.x < 0 ? -6 : 6;
+        const p = s.p, fx = 0;
         let x, y, z, c;
         if (p < 0.35) { const u = p / 0.35; x = s.x; y = s.y; z = lerp(-13, -4.6, u); c = ca; }
         else if (p < 0.8) {
           const u = (p - 0.35) / 0.45, e = u * u;
-          x = lerp(s.x, fx + (s.x - fx) * 0.35, e); y = lerp(s.y, 19.5, e); z = lerp(-3.8, 0 + (s.j - 0.5) * 3, e); c = co;
-        } else { const u = (p - 0.8) / 0.2; x = fx + (s.x - fx) * (0.35 + u * 0.4); y = lerp(19.5, 28, u); z = (s.j - 0.5) * (3 + 4 * u); c = co; }
+          x = lerp(s.x, fx + (s.x - fx) * 0.33, e); y = lerp(s.y, 19.5, e); z = lerp(-3.8, 0 + (s.j - 0.5) * 3, e); c = co;
+        } else { const u = (p - 0.8) / 0.2; x = fx + (s.x - fx) * (0.33 + u * 0.4); y = lerp(19.5, 28, u); z = (s.j - 0.5) * (3 + 4 * u); c = co; }
         pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
         col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
       }
