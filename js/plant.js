@@ -215,9 +215,9 @@ export class Plant {
     const meta = chMeta(key);
     const p = v3(at), q = p.clone().add(v3(off));
     // marker shape says where the value comes from: sphere = PHINIX Modbus sensor, cube = PLC sensor,
-    // diamond = calculated by the PHINIX (not a sensor), flat disc = control signal / set point
+    // diamond = calculated (not a sensor), flat disc = a command we send (pump speed, valve)
     const src = srcOf(key), bus = meta.group === 'plc' ? 'plc' : 'mb';
-    const geo = src === 'px' ? new THREE.OctahedronGeometry(0.42) : src === 'ctrl' ? new THREE.CylinderGeometry(0.38, 0.38, 0.16, 20)
+    const geo = src === 'calc' ? new THREE.OctahedronGeometry(0.42) : src === 'ctrl' ? new THREE.CylinderGeometry(0.38, 0.38, 0.16, 20)
       : bus === 'plc' ? new THREE.BoxGeometry(0.5, 0.5, 0.5) : new THREE.SphereGeometry(0.28, 16, 12);
     const ball = new THREE.Mesh(geo,
       new THREE.MeshStandardMaterial({ color: INST[meta.unit] ?? 0xffffff, emissive: INST[meta.unit] ?? 0xffffff, emissiveIntensity: 0.35 }));

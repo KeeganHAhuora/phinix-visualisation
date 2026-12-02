@@ -22,13 +22,13 @@ export async function loadChannels() {
 export const chMeta = (k) => (CH && CH[k]) || DERIVED_META[k] || { unit: '', dp: 1, label: k, desc: k };
 
 // ------------------------------------------------------------------ where each value comes from
-// meas = a physical sensor (PHINIX Modbus, PLC, inverter, Hioki); px = calculated inside the PHINIX controller;
-// calc = calculated in this viewer from sensor values; ctrl = a control signal or set point, not a measurement.
+// meas = a sensor or recorded value (PHINIX Modbus, PLC, inverter, Hioki; includes compressor Hz and EEV steps);
+// calc = calculated, not measured (in this viewer, or by the PHINIX for its evap temperature);
+// ctrl = a command we send (pump speed, CW valve, set point), not a measurement.
 export const SRC = {
   meas: { short: 'S', name: 'Sensor', desc: 'Measured by a physical sensor' },
-  px:   { short: 'P', name: 'PHINIX calc', desc: 'Calculated by the PHINIX controller: not a sensor' },
-  calc: { short: 'C', name: 'Calculated', desc: 'Calculated in this viewer from sensor values: not a sensor' },
-  ctrl: { short: 'O', name: 'Control', desc: 'Control output or set point (a command, not a measurement)' },
+  calc: { short: 'C', name: 'Calculated', desc: 'Calculated from other values: not measured by a sensor' },
+  ctrl: { short: 'O', name: 'Control', desc: 'A command we send (pump speed, valve, set point): not a measurement' },
 };
 export function srcOf(k) {
   if (CH && CH[k]) return CH[k].src || 'meas';

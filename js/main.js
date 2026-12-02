@@ -211,7 +211,7 @@ function buildKpis() {
 }
 const CIRC = [
   ['HZ', 'Compressor', 0], ['A', 'Inverter current', 1], ['PEST', 'Power ≈ (√3·V·I·PF)', 2],
-  ['DIS', 'Discharge', 1], ['SUC', 'Suction', 1], ['TEV', 'Evaporating (PHINIX)', 1], ['SH', 'Superheat', 1],
+  ['DIS', 'Discharge', 1], ['SUC', 'Suction', 1], ['TEV', 'Evaporating (PHINIX calc)', 1], ['SH', 'Superheat', 1],
   ['LP', 'Low pressure', 2], ['TSAT', 'Evap (CoolProp @ LP)', 1], ['EEV', 'EEV position', 0], ['COIL', 'Coil', 1], ['AF', 'Antifreeze / liquid', 1], ['APP', 'Air − evap', 1],
   ['QSPLIT', 'Heat to water (share)', 1], ['DHC', 'Δh condenser', 1], ['MREF', 'R290 mass flow', 0], ['DHW', 'Δh compressor', 1], ['ETAW', 'm·Δh ÷ P_el', 0],
 ];

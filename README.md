@@ -85,12 +85,11 @@ Every value carries a source chip, and every 3D tag a marker shape:
 
 | Chip | Marker | Meaning | Examples |
 |---|---|---|---|
-| **S** green | ● sphere (PHINIX Modbus) / ■ cube (PLC) | A physical sensor | water temps and flow, exhaust, suction, LP, coil, antifreeze, ambient, fin TC, inverter A/V, Hioki |
-| **P** purple | ◆ diamond, "PHINIX calc" tag | Calculated inside the PHINIX controller, not a sensor | evaporating temperature d0_2111/2113 (saturation at LP) |
-| **C** amber | none (panel and cards only) | Calculated in this viewer from sensor values | Q, COP, ΔT, superheat, power estimate, CoolProp Tsat, R290 flow, Δh |
-| **O** grey | ▬ flat disc, "Control" tag | A control output or set point, not a measurement | compressor Hz, EEV steps, pump speed %, CW-GV21 %, set point |
+| **S** green | ● sphere (PHINIX Modbus) / ■ cube (PLC) | A sensor or a value we record from the PHINIX | water temps and flow, exhaust, suction, LP, coil, antifreeze, ambient, fin TC, compressor Hz, EEV steps, inverter A/V, Hioki |
+| **C** amber | ◆ diamond, "Calculated" tag | Calculated, not measured | PHINIX evap temperature d0_2111/2113 (saturation at LP); in the viewer: Q, COP, ΔT, superheat, power estimate, CoolProp Tsat, R290 flow, Δh |
+| **O** grey | ▬ flat disc, "Control" tag | A command we send, not a measurement | pump speed %, CW-GV21 %, set point |
 
-The class is set in one place: the `src` field in `channels.json` (no field = sensor). Values calculated in the viewer
+The class is set in one place: the `src` field in `channels.json` (no field = sensor, `calc`, `ctrl`). Values calculated in the viewer
 (`DERIVED_META` in `js/data.js`) are always C.
 
 ## Channel map (`channels.json`)
