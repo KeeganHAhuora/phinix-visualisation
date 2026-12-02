@@ -237,9 +237,7 @@ function renderPanel() {
   }
   const wo = get('PX_WOUT'), sp = get('PX_SET');
   $('#ctl').innerHTML = `PHINIX outlet control: ${srcChip('PX_WOUT')}water out <b style="color:${cssTemp(wo)}">${fmt(wo, 1)} °C</b>
-    · ${srcChip('PX_SET')}set point <b>${fmt(sp, 1)} °C</b> <span class="dev">(${wo - sp >= 0 ? '+' : ''}${fmt(wo - sp, 1)} K)</span>
-    <br>Lab Cooler 2 control: ${srcChip('SO_TT31')}SO-TT31 <b style="color:${cssTemp(get('SO_TT31'))}">${fmt(get('SO_TT31'), 1)} °C</b>
-    held by ${srcChip('CW_GV21')}CW-GV21 <b>${fmt(get('CW_GV21'), 0)} %</b> <span class="dev">(set point not logged)</span>`;
+    · ${srcChip('PX_SET')}set point <b>${fmt(sp, 1)} °C</b> <span class="dev">(${wo - sp >= 0 ? '+' : ''}${fmt(wo - sp, 1)} K)</span>`;
   $('#circ').innerHTML = `<tr><th></th><th>Circuit 1</th><th>Circuit 2</th><th></th></tr>` + CIRC.map(([k, name, dp]) =>
     `<tr class="r-${srcOf(`C1_${k}`)}"><td>${srcChip(`C1_${k}`)}${name}</td><td>${fmt(get(`C1_${k}`), dp)}</td><td>${fmt(get(`C2_${k}`), dp)}</td><td class="u">${circUnit(k)}</td></tr>`).join('');
   $('#stab').innerHTML = `<tr><th></th><th>mean</th><th>± sd</th><th>drift</th><th></th><th></th></tr>` + STAB.map(([k, name, lim]) => {

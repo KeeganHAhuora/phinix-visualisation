@@ -90,8 +90,7 @@ Every value carries a source chip, and every 3D tag a marker shape:
 | **O** grey | ▬ flat disc, "Control" tag | A command we send, not a measurement | pump speed %, CW-GV21 %, set point |
 
 Water out (reg 2024) is a sensor: the PHINIX runs on outlet control, so it is the controlled value. Its tag and the panel
-show the set point (reg 2013, **O**) beside it, with the deviation. SO-TT31 is also a sensor: the PLC modulates CW-GV21
-to hold it (about 30 °C). That set point is not logged, so its tag and the panel show the valve output instead.
+show the set point (reg 2013, **O**) beside it, with the deviation.
 
 The class is set in one place: the `src` field in `channels.json` (no field = sensor, `calc`, `ctrl`). Values calculated in the viewer
 (`DERIVED_META` in `js/data.js`) are always C.

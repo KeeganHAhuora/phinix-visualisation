@@ -216,6 +216,6 @@ td.u { color: var(--muted); font-size: 10.5px; text-align: left; }
 .tag .sp .src { height: 11px; line-height: 11px; min-width: 11px; font-size: 8px; margin-right: 3px; }
 .tag .spv { font: 600 11px 'JetBrains Mono', monospace; color: #d5dde8; }
 .tag .sp small { font-size: 9px; color: #7d8ba0; }
-#ctl { margin: 8px 0 0; padding: 6px 8px; font-size: 11.5px; line-height: 1.7; color: var(--muted); background: rgba(255, 255, 255, .03); border: 1px solid var(--line); border-radius: 8px; }
+#ctl { margin: 8px 0 0; padding: 6px 8px; font-size: 11.5px; color: var(--muted); background: rgba(255, 255, 255, .03); border: 1px solid var(--line); border-radius: 8px; }
 #ctl b { font: 600 12px 'JetBrains Mono', monospace; color: var(--text); }
 #ctl .dev { font: 11px 'JetBrains Mono', monospace; }
