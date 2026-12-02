@@ -229,15 +229,18 @@ export class Plant {
     const el = document.createElement('div');
     el.className = `tag u-${(meta.unit || 'x').replace(/[^a-z]/gi, '') || 'x'} src-${src} bus-${bus}`;
     const word = src === 'meas' ? '' : `<em class="srcw s-${src}">${SRC[src].name}</em>`;
-    // opts.sp: the set point this sensor is controlled to, shown beside the reading
-    const sp = opts.sp ? `<span class="sp">${srcChip(opts.sp)}SP <span class="spv">—</span>${opts.spNote ? ` <small>${opts.spNote}</small>` : ''}</span>` : '';
+    // a controlled reading: opts.sp = the set point it is controlled to; opts.by = the output that holds it
+    // (used when the set point is not logged). Either is shown beside the reading.
+    const note = opts.spNote ? ` <small>${opts.spNote}</small>` : '';
+    const sp = opts.sp ? `<span class="sp">${srcChip(opts.sp)}SP <span class="spv">—</span>${note}</span>`
+      : opts.by ? `<span class="sp">held by ${srcChip(opts.by)}${chMeta(opts.by).label} <span class="spv">—</span> ${chMeta(opts.by).unit}${note}</span>` : '';
     el.innerHTML = `${word}<b>${opts.label || meta.label}</b><span class="v">—</span><i>${meta.unit}</i>${sp}`;
     el.title = `${SRC[src].name}: ${meta.desc}${meta.topic ? ` · ${meta.topic}` : meta.reg ? ` · device ${meta.dev} reg ${meta.reg}` : meta.field ? ` · Hioki ${meta.field}` : ''}`;
     const obj = new CSS2DObject(el);
     obj.position.copy(q);
     this.root.add(obj);
     const sub = meta.topic ? meta.topic.replace('PLC/', 'PLC ') : meta.reg ? `d${meta.dev}_${meta.reg}` : '';
-    this.labels.push({ id: `s:${key}`, name: opts.label || meta.label, sub, obj, el, vEl: el.querySelector('.v'), spEl: el.querySelector('.spv'), sp: opts.sp, key, group, main: !!opts.main, dp: meta.dp, isT: meta.unit === '°C', parts: [ball, line] });
+    this.labels.push({ id: `s:${key}`, name: opts.label || meta.label, sub, obj, el, vEl: el.querySelector('.v'), spEl: el.querySelector('.spv'), sp: opts.sp || opts.by, key, group, main: !!opts.main, dp: meta.dp, isT: meta.unit === '°C', parts: [ball, line] });
   }
 
   /** HTML card anchored in the scene, re-rendered from values. */
@@ -484,7 +487,8 @@ export class Plant {
 
     // sensors
     this.sensor(g, 'SO_TT33', [-14, 3.6, 9.4], [0, 2.6, 0.4], { main: true });
-    this.sensor(g, 'SO_TT31', [-26.5, 2.2, 11.4], [-0.8, 2.6, 1.0]);
+    // SO-TT31 is held (≈ 30 °C) by CW-GV21 modulating the cooling water; the PLC set point is not logged
+    this.sensor(g, 'SO_TT31', [-26.5, 2.2, 11.4], [-0.8, 2.6, 1.0], { by: 'CW_GV21', spNote: 'SP not logged' });
     this.sensor(g, 'SO_VS31', [-21.8, 3.2, 11.4], [-1.4, 3.6, 1.4], { main: true });
     this.sensor(g, 'SO_VF31', [-18.0, 4.1, 11.4], [1.6, 2.6, 1.0], { main: true });
     this.sensor(g, 'SO_TT32', [-8, 2.2, 11.4], [0, 2.4, 1.4], { main: true });
