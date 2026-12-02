@@ -6,11 +6,20 @@ import { loadChannels, Win, fetchWindow, chMeta, WINDOW_MIN } from './data.js';
 import { Plant, fmt, cssTemp } from './plant.js';
 import { Chart } from './chart.js';
 import { loadR290 } from './r290.js';
+import { STAGE, VERSION, RELEASE } from './version.js';
 
 const $ = (s) => document.querySelector(s);
 const TZ = 'Pacific/Auckland';
 const tfmt = new Intl.DateTimeFormat('en-NZ', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 const dfmt = new Intl.DateTimeFormat('en-NZ', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+
+// version stamp (set in js/version.js); shown before unlock as well
+{
+  const d = new Date(`${RELEASE}T00:00:00Z`); // a calendar date: format it in UTC so no time-zone shift
+  const el = $('#ver');
+  el.textContent = `${STAGE} · last updated ${new Intl.DateTimeFormat('en-NZ', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(d)}`;
+  el.title = `Version ${VERSION} (${RELEASE})`;
+}
 
 // ------------------------------------------------------------------ three.js
 const stage = $('#stage');

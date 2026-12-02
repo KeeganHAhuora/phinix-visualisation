@@ -190,3 +190,6 @@ td.u { color: var(--muted); font-size: 10.5px; text-align: left; }
 #lbl-menu .row:hover { background: rgba(255, 255, 255, .05); }
 #lbl-menu .row small { margin-left: auto; color: var(--muted); font: 10.5px 'JetBrains Mono', monospace; }
 #lbl-menu input { accent-color: var(--accent); margin: 0; }
+
+/* ---------------- version stamp */
+#ver { margin-left: 6px; padding: 1px 6px; border: 1px solid rgba(242, 201, 76, .45); border-radius: 5px; color: #f2c94c; font-size: 10.5px; letter-spacing: .03em; }

@@ -41,16 +41,43 @@ Rotate the share link with `--new-token`.
 
 ## Adding a test point
 
-1. Add the window to `tests.json` (UTC times; NZDT = UTC+13). This file is git-ignored on purpose, so the titles stay private.
+**Run the exporter on `develop` only, then merge to `main`.** Each export writes new random `data/*.enc` names and a new
+`data/index.enc`. If you export on both branches, the merge conflicts or leaves orphan files.
+
+1. On `develop`: add the window to `tests.json` (UTC times; NZDT = UTC+13). This file is git-ignored on purpose, so the titles stay private.
 2. Export and encrypt:
    ```
    uv run --with cryptography tools/export_tests.py           # keeps the current share token
    uv run --with cryptography tools/export_tests.py --new-token
    ```
-3. Commit `data/` and push. Pages redeploys in about a minute.
+3. Check it locally, then commit `data/` on `develop`. It reaches the public site at the next release (see below).
 
 The exporter and the live mode run the same three Flux queries, averaged over 10 s windows. Channel scaling lives in
 one place, `channels.json`.
+
+## Release workflow
+
+| Branch | Role | Who sees it |
+|---|---|---|
+| `main` | What GitHub Pages serves, from the repo root. Releases only. | Temperzone and anyone with the link |
+| `develop` | Day-to-day work. | Only you, locally |
+
+1. Work on `develop`: `git switch develop`, edit, commit, `git push` (pushes to `develop` are fine at any time).
+2. Test locally: `uv run python -m http.server 8765`, then open `http://localhost:8765/#k=<token>`.
+3. Bump `RELEASE` (and `VERSION` if you want) in `js/version.js`, commit. This sets the "Draft · last updated" stamp in the header.
+4. Merge into `main` and push it:
+   ```
+   git switch main
+   git pull
+   git merge --ff-only develop      # or: git merge --no-ff develop   (adds a merge commit that marks the release)
+   git push
+   git switch develop
+   ```
+5. Pages redeploys in about 1 minute. Viewers reload the page (a hard reload, Ctrl+F5, if the browser cached the old files).
+
+**Roll back** a bad release: on `main`, `git revert <commit>` (for a merge commit: `git revert -m 1 <merge>`), then `git push`.
+Revert makes a new commit, so no history is lost and nothing needs a force push. Then merge `main` back into `develop` (or
+revert on `develop` too), so the next release does not bring the bad change back.
 
 ## Channel map (`channels.json`)
 
