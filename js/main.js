@@ -235,6 +235,9 @@ function renderPanel() {
     kpiEls[k].textContent = fmt(v, chMeta(k).dp ?? 1);
     if (chMeta(k).unit === '°C') kpiEls[k].style.color = cssTemp(v); else kpiEls[k].style.color = '';
   }
+  const wo = get('PX_WOUT'), sp = get('PX_SET');
+  $('#ctl').innerHTML = `PHINIX outlet control: ${srcChip('PX_WOUT')}water out <b style="color:${cssTemp(wo)}">${fmt(wo, 1)} °C</b>
+    · ${srcChip('PX_SET')}set point <b>${fmt(sp, 1)} °C</b> <span class="dev">(${wo - sp >= 0 ? '+' : ''}${fmt(wo - sp, 1)} K)</span>`;
   $('#circ').innerHTML = `<tr><th></th><th>Circuit 1</th><th>Circuit 2</th><th></th></tr>` + CIRC.map(([k, name, dp]) =>
     `<tr class="r-${srcOf(`C1_${k}`)}"><td>${srcChip(`C1_${k}`)}${name}</td><td>${fmt(get(`C1_${k}`), dp)}</td><td>${fmt(get(`C2_${k}`), dp)}</td><td class="u">${circUnit(k)}</td></tr>`).join('');
   $('#stab').innerHTML = `<tr><th></th><th>mean</th><th>± sd</th><th>drift</th><th></th><th></th></tr>` + STAB.map(([k, name, lim]) => {

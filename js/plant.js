@@ -229,13 +229,15 @@ export class Plant {
     const el = document.createElement('div');
     el.className = `tag u-${(meta.unit || 'x').replace(/[^a-z]/gi, '') || 'x'} src-${src} bus-${bus}`;
     const word = src === 'meas' ? '' : `<em class="srcw s-${src}">${SRC[src].name}</em>`;
-    el.innerHTML = `${word}<b>${opts.label || meta.label}</b><span class="v">—</span><i>${meta.unit}</i>`;
+    // opts.sp: the set point this sensor is controlled to, shown beside the reading
+    const sp = opts.sp ? `<span class="sp">${srcChip(opts.sp)}SP <span class="spv">—</span>${opts.spNote ? ` <small>${opts.spNote}</small>` : ''}</span>` : '';
+    el.innerHTML = `${word}<b>${opts.label || meta.label}</b><span class="v">—</span><i>${meta.unit}</i>${sp}`;
     el.title = `${SRC[src].name}: ${meta.desc}${meta.topic ? ` · ${meta.topic}` : meta.reg ? ` · device ${meta.dev} reg ${meta.reg}` : meta.field ? ` · Hioki ${meta.field}` : ''}`;
     const obj = new CSS2DObject(el);
     obj.position.copy(q);
     this.root.add(obj);
     const sub = meta.topic ? meta.topic.replace('PLC/', 'PLC ') : meta.reg ? `d${meta.dev}_${meta.reg}` : '';
-    this.labels.push({ id: `s:${key}`, name: opts.label || meta.label, sub, obj, el, vEl: el.querySelector('.v'), key, group, main: !!opts.main, dp: meta.dp, isT: meta.unit === '°C', parts: [ball, line] });
+    this.labels.push({ id: `s:${key}`, name: opts.label || meta.label, sub, obj, el, vEl: el.querySelector('.v'), spEl: el.querySelector('.spv'), sp: opts.sp, key, group, main: !!opts.main, dp: meta.dp, isT: meta.unit === '°C', parts: [ball, line] });
   }
 
   /** HTML card anchored in the scene, re-rendered from values. */
@@ -488,7 +490,8 @@ export class Plant {
     this.sensor(g, 'SO_TT32', [-8, 2.2, 11.4], [0, 2.4, 1.4], { main: true });
     // (1)/(2) PHINIX water in / out: one pair on the mains just inside the front face, before the tees
     this.sensor('unit', 'PX_WIN', [0, 1.8, 7.0], [1.6, -0.4, 2.2]);
-    this.sensor('unit', 'PX_WOUT', [0, 8.4, 7.0], [1.6, 1.6, 1.4]);
+    // the PHINIX runs on outlet control: water out is the controlled (measured) value, PX_SET its set point
+    this.sensor('unit', 'PX_WOUT', [0, 8.4, 7.0], [1.6, 1.6, 1.4], { sp: 'PX_SET', spNote: 'outlet control' });
     // (7) ambient on the air inlet side of the coil
     this.sensor('unit', 'PX_AMB', [0, 11, -8.5], [0, 2.0, -1.0], { main: true });
     // (6) PLC fin thermocouple on the outdoor coil fins (air inlet face)
@@ -676,6 +679,7 @@ export class Plant {
       if (!show || l.equip) continue;
       const v = get(l.key);
       l.vEl.textContent = fmt(v, l.dp);
+      if (l.spEl) l.spEl.textContent = fmt(get(l.sp), chMeta(l.sp).dp ?? 1);
       if (l.isT) l.el.style.setProperty('--tc', cssTemp(v));
     }
     for (const c of this.cards) {

@@ -212,3 +212,10 @@ td.u { color: var(--muted); font-size: 10.5px; text-align: left; }
 .card3d .src { height: 12px; line-height: 12px; min-width: 12px; font-size: 8.5px; margin-right: 4px; }
 .card3d .big .src { vertical-align: 6px; }
 .keys .mk.m-meas { color: #5cd58a; } .keys .mk.m-calc { color: #f2b84c; } .keys .mk.m-ctrl { color: #8f9cad; }
+.tag .sp { margin-left: 4px; padding-left: 6px; border-left: 1px solid rgba(140, 160, 190, .3); color: var(--muted); font-size: 10px; }
+.tag .sp .src { height: 11px; line-height: 11px; min-width: 11px; font-size: 8px; margin-right: 3px; }
+.tag .spv { font: 600 11px 'JetBrains Mono', monospace; color: #d5dde8; }
+.tag .sp small { font-size: 9px; color: #7d8ba0; }
+#ctl { margin: 8px 0 0; padding: 6px 8px; font-size: 11.5px; color: var(--muted); background: rgba(255, 255, 255, .03); border: 1px solid var(--line); border-radius: 8px; }
+#ctl b { font: 600 12px 'JetBrains Mono', monospace; color: var(--text); }
+#ctl .dev { font: 11px 'JetBrains Mono', monospace; }

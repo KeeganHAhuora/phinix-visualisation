@@ -89,6 +89,9 @@ Every value carries a source chip, and every 3D tag a marker shape:
 | **C** amber | ◆ diamond, "Calculated" tag | Calculated, not measured | PHINIX evap temperature d0_2111/2113 (saturation at LP); in the viewer: Q, COP, ΔT, superheat, power estimate, CoolProp Tsat, R290 flow, Δh |
 | **O** grey | ▬ flat disc, "Control" tag | A command we send, not a measurement | pump speed %, CW-GV21 %, set point |
 
+Water out (reg 2024) is a sensor: the PHINIX runs on outlet control, so it is the controlled value. Its tag and the panel
+show the set point (reg 2013, **O**) beside it, with the deviation.
+
 The class is set in one place: the `src` field in `channels.json` (no field = sensor, `calc`, `ctrl`). Values calculated in the viewer
 (`DERIVED_META` in `js/data.js`) are always C.
 
