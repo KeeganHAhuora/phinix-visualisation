@@ -9,7 +9,7 @@ test rig, with its heat rejected to Lab Cooler 2. Built with three.js; it runs a
   table then tells you if the current point would pass as a steady window.
 - **Both refrigerant circuits** are drawn. Each has a compressor (vibrates with Hz), a condenser BPHE
   (the two run in parallel on the water side), an EEV, and its half of the air coil
-  (a serpentine coloured from evaporating to suction temperature). The fans spin at the logged rpm, and the air particles
+  (a serpentine coloured from evaporating to suction temperature). The fan spins at the logged rpm, and the air particles
   are coloured from ambient to coil temperature.
 - **Compressor cards** sit next to each compressor. They show the inverter Hz, input current, supply and DC-link voltage,
   estimated power (√3·V·I·PF, using the Hioki PF) and superheat.
