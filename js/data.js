@@ -21,6 +21,25 @@ export async function loadChannels() {
 }
 export const chMeta = (k) => (CH && CH[k]) || DERIVED_META[k] || { unit: '', dp: 1, label: k, desc: k };
 
+// ------------------------------------------------------------------ where each value comes from
+// meas = a physical sensor (PHINIX Modbus, PLC, inverter, Hioki); px = calculated inside the PHINIX controller;
+// calc = calculated in this viewer from sensor values; ctrl = a control signal or set point, not a measurement.
+export const SRC = {
+  meas: { short: 'S', name: 'Sensor', desc: 'Measured by a physical sensor' },
+  px:   { short: 'P', name: 'PHINIX calc', desc: 'Calculated by the PHINIX controller: not a sensor' },
+  calc: { short: 'C', name: 'Calculated', desc: 'Calculated in this viewer from sensor values: not a sensor' },
+  ctrl: { short: 'O', name: 'Control', desc: 'Control output or set point (a command, not a measurement)' },
+};
+export function srcOf(k) {
+  if (CH && CH[k]) return CH[k].src || 'meas';
+  return DERIVED_META[k] ? 'calc' : 'meas';
+}
+/** Small coloured letter chip that says where a value comes from. */
+export function srcChip(k) {
+  const s = srcOf(k), d = SRC[s];
+  return `<em class="src s-${s}" title="${d.name}: ${d.desc}">${d.short}</em>`;
+}
+
 // ------------------------------------------------------------------ water properties
 const rho = (t) => 1000 - 0.0178 * Math.pow(Math.abs(t - 4), 1.7);   // kg/m3
 const cp = (t) => 4.18 + 1.05e-5 * (t - 35) ** 2;                    // kJ/kgK

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { tokenFromUrl, tokenStore, deriveKey, fetchDecrypt } from './crypto.js';
-import { loadChannels, Win, fetchWindow, chMeta, WINDOW_MIN } from './data.js';
+import { loadChannels, Win, fetchWindow, chMeta, WINDOW_MIN, srcOf, srcChip } from './data.js';
 import { Plant, fmt, cssTemp } from './plant.js';
 import { Chart } from './chart.js';
 import { loadR290 } from './r290.js';
@@ -202,8 +202,8 @@ const kpiEls = {};
 function buildKpis() {
   for (const [k, name] of KPI) {
     const d = document.createElement('div');
-    d.className = `kpi k-${k}`;
-    d.innerHTML = `<span>${name}</span><b>—</b><i>${chMeta(k).unit || ''}</i>`;
+    d.className = `kpi k-${k} r-${srcOf(k)}`;
+    d.innerHTML = `<span>${srcChip(k)}${name}</span><b>—</b><i>${chMeta(k).unit || ''}</i>`;
     d.title = chMeta(k).desc || '';
     $('#kpis').appendChild(d);
     kpiEls[k] = d.querySelector('b');
@@ -211,7 +211,7 @@ function buildKpis() {
 }
 const CIRC = [
   ['HZ', 'Compressor', 0], ['A', 'Inverter current', 1], ['PEST', 'Power ≈ (√3·V·I·PF)', 2],
-  ['DIS', 'Discharge', 1], ['SUC', 'Suction', 1], ['TEV', 'Evaporating', 1], ['SH', 'Superheat', 1],
+  ['DIS', 'Discharge', 1], ['SUC', 'Suction', 1], ['TEV', 'Evaporating (PHINIX)', 1], ['SH', 'Superheat', 1],
   ['LP', 'Low pressure', 2], ['TSAT', 'Evap (CoolProp @ LP)', 1], ['EEV', 'EEV position', 0], ['COIL', 'Coil', 1], ['AF', 'Antifreeze / liquid', 1], ['APP', 'Air − evap', 1],
   ['QSPLIT', 'Heat to water (share)', 1], ['DHC', 'Δh condenser', 1], ['MREF', 'R290 mass flow', 0], ['DHW', 'Δh compressor', 1], ['ETAW', 'm·Δh ÷ P_el', 0],
 ];
@@ -236,13 +236,13 @@ function renderPanel() {
     if (chMeta(k).unit === '°C') kpiEls[k].style.color = cssTemp(v); else kpiEls[k].style.color = '';
   }
   $('#circ').innerHTML = `<tr><th></th><th>Circuit 1</th><th>Circuit 2</th><th></th></tr>` + CIRC.map(([k, name, dp]) =>
-    `<tr><td>${name}</td><td>${fmt(get(`C1_${k}`), dp)}</td><td>${fmt(get(`C2_${k}`), dp)}</td><td class="u">${circUnit(k)}</td></tr>`).join('');
+    `<tr class="r-${srcOf(`C1_${k}`)}"><td>${srcChip(`C1_${k}`)}${name}</td><td>${fmt(get(`C1_${k}`), dp)}</td><td>${fmt(get(`C2_${k}`), dp)}</td><td class="u">${circUnit(k)}</td></tr>`).join('');
   $('#stab').innerHTML = `<tr><th></th><th>mean</th><th>± sd</th><th>drift</th><th></th><th></th></tr>` + STAB.map(([k, name, lim]) => {
     const st = w.stats(k), m = chMeta(k), dp = m.dp ?? 1;
     const isT = m.unit === '°C';
     const metric = isT ? st.sd : (100 * st.sd) / Math.abs(st.mean);
     const ok = Number.isFinite(metric) ? (metric <= lim ? 'ok' : metric <= 2 * lim ? 'warn' : 'bad') : '';
-    return `<tr><td>${name}</td><td>${fmt(st.mean, dp)}</td><td>${fmt(st.sd, Math.max(dp, 2))}</td><td>${st.drift >= 0 ? '+' : ''}${fmt(st.drift, Math.max(dp, 2))}</td><td class="u">${m.unit || ''}</td><td><span class="dot ${ok}" title="${isT ? `sd ≤ ${lim} K` : `sd ≤ ${lim} % of mean`} (indicative)"></span></td></tr>`;
+    return `<tr class="r-${srcOf(k)}"><td>${srcChip(k)}${name}</td><td>${fmt(st.mean, dp)}</td><td>${fmt(st.sd, Math.max(dp, 2))}</td><td>${st.drift >= 0 ? '+' : ''}${fmt(st.drift, Math.max(dp, 2))}</td><td class="u">${m.unit || ''}</td><td><span class="dot ${ok}" title="${isT ? `sd ≤ ${lim} K` : `sd ≤ ${lim} % of mean`} (indicative)"></span></td></tr>`;
   }).join('');
 }
 

@@ -136,9 +136,13 @@ td.u { color: var(--muted); font-size: 10.5px; text-align: left; }
 .tag i { font-style: normal; color: var(--muted); font-size: 10px; }
 .tag.u-Lmin { border-left-color: #5cff9a; } .tag.u-barg { border-left-color: #3cc8ff; }
 .tag.u-x { border-left-color: #d0d0d0; } .tag.u-steps { border-left-color: #c9a24a; }
-.tag.src-calc { border-style: dashed; border-left-style: solid; }
-.tag.src-calc b { font-style: italic; }
-.tag.src-plc b::after { content: ' PLC'; font-size: 9px; color: #7d8ba0; margin-left: 2px; }
+.tag.bus-plc b::after { content: ' PLC'; font-size: 9px; color: #7d8ba0; margin-left: 2px; }
+/* not a sensor: dashed outline, italic value, a word chip in front */
+.tag.src-px, .tag.src-ctrl { border-style: dashed; border-left-style: solid; }
+.tag.src-px { border-color: rgba(180, 140, 255, .7); background: rgba(34, 22, 52, .9); }
+.tag.src-px .v, .tag.src-ctrl .v { font-style: italic; }
+.tag .srcw { font: 700 8.5px 'JetBrains Mono', monospace; font-style: normal; text-transform: uppercase; letter-spacing: .04em;
+  padding: 1px 4px; border-radius: 3px; color: #0b0f14; align-self: center; }
 .tag.dim, .card3d.dim, .equip.dim { opacity: .28; }
 .equip { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: #93a4ba; white-space: nowrap; text-shadow: 0 1px 3px #000; font-weight: 600; transition: opacity .3s; }
 .card3d {
@@ -193,3 +197,19 @@ td.u { color: var(--muted); font-size: 10.5px; text-align: left; }
 
 /* ---------------- version stamp */
 #ver { margin-left: 6px; padding: 1px 6px; border: 1px solid rgba(242, 201, 76, .45); border-radius: 5px; color: #f2c94c; font-size: 10.5px; letter-spacing: .03em; }
+
+/* ---------------- data source chips: S sensor · P PHINIX calc · C calculated here · O control / set point */
+.src { display: inline-block; min-width: 13px; height: 13px; line-height: 13px; padding: 0 2px; margin-right: 5px; border-radius: 3px;
+  font: 700 9px 'JetBrains Mono', monospace; font-style: normal; text-align: center; vertical-align: 1px; color: #0b0f14; cursor: help; }
+.s-meas { background: #5cd58a; } .s-px { background: #b48cff; } .s-calc { background: #f2b84c; } .s-ctrl { background: #8f9cad; }
+.srckey { margin: 2px 0 8px; font-size: 11px; color: var(--muted); line-height: 1.9; }
+.srckey .src { margin-left: 6px; } .srckey .src:first-child { margin-left: 0; }
+#circ tr.r-calc td, #stab tr.r-calc td { background: rgba(242, 184, 76, .07); }
+#circ tr.r-px td { background: rgba(180, 140, 255, .13); }
+#circ tr.r-ctrl td, #stab tr.r-ctrl td { background: rgba(143, 156, 173, .07); }
+#circ tr.r-calc td:not(:first-child), #circ tr.r-px td:not(:first-child), #stab tr.r-calc td:not(:first-child) { font-style: italic; }
+.kpi.r-calc b { font-style: italic; }
+.kpi span .src { margin-right: 4px; }
+.card3d .src { height: 12px; line-height: 12px; min-width: 12px; font-size: 8.5px; margin-right: 4px; }
+.card3d .big .src { vertical-align: 6px; }
+.keys .mk.m-meas { color: #5cd58a; } .keys .mk.m-px { color: #b48cff; } .keys .mk.m-ctrl { color: #8f9cad; }

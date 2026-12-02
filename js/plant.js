@@ -3,7 +3,7 @@
 // x → along the unit (circuit 1 at x < 0, circuit 2 at x > 0), y up, z → front.
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { chMeta } from './data.js';
+import { chMeta, srcOf, srcChip, SRC } from './data.js';
 
 export const T_MIN = -10, T_MAX = 85;   // colour scale, °C
 
@@ -214,8 +214,11 @@ export class Plant {
   sensor(group, key, at, off = [0, 2, 0], opts = {}) {
     const meta = chMeta(key);
     const p = v3(at), q = p.clone().add(v3(off));
-    const src = opts.calc ? 'calc' : meta.group === 'plc' ? 'plc' : 'mb';
-    const geo = src === 'calc' ? new THREE.OctahedronGeometry(0.42) : src === 'plc' ? new THREE.BoxGeometry(0.5, 0.5, 0.5) : new THREE.SphereGeometry(0.28, 16, 12);
+    // marker shape says where the value comes from: sphere = PHINIX Modbus sensor, cube = PLC sensor,
+    // diamond = calculated by the PHINIX (not a sensor), flat disc = control signal / set point
+    const src = srcOf(key), bus = meta.group === 'plc' ? 'plc' : 'mb';
+    const geo = src === 'px' ? new THREE.OctahedronGeometry(0.42) : src === 'ctrl' ? new THREE.CylinderGeometry(0.38, 0.38, 0.16, 20)
+      : bus === 'plc' ? new THREE.BoxGeometry(0.5, 0.5, 0.5) : new THREE.SphereGeometry(0.28, 16, 12);
     const ball = new THREE.Mesh(geo,
       new THREE.MeshStandardMaterial({ color: INST[meta.unit] ?? 0xffffff, emissive: INST[meta.unit] ?? 0xffffff, emissiveIntensity: 0.35 }));
     ball.position.copy(p);
@@ -224,9 +227,10 @@ export class Plant {
       new THREE.LineBasicMaterial({ color: 0x9fb0c4, transparent: true, opacity: 0.55 }));
     this.root.add(line);
     const el = document.createElement('div');
-    el.className = `tag u-${(meta.unit || 'x').replace(/[^a-z]/gi, '') || 'x'} src-${src}`;
-    el.innerHTML = `<b>${opts.label || meta.label}</b><span class="v">—</span><i>${meta.unit}</i>`;
-    el.title = `${meta.desc}${meta.topic ? ` · ${meta.topic}` : meta.reg ? ` · device ${meta.dev} reg ${meta.reg}` : meta.field ? ` · Hioki ${meta.field}` : ''}`;
+    el.className = `tag u-${(meta.unit || 'x').replace(/[^a-z]/gi, '') || 'x'} src-${src} bus-${bus}`;
+    const word = src === 'meas' ? '' : `<em class="srcw s-${src}">${SRC[src].name}</em>`;
+    el.innerHTML = `${word}<b>${opts.label || meta.label}</b><span class="v">—</span><i>${meta.unit}</i>`;
+    el.title = `${SRC[src].name}: ${meta.desc}${meta.topic ? ` · ${meta.topic}` : meta.reg ? ` · device ${meta.dev} reg ${meta.reg}` : meta.field ? ` · Hioki ${meta.field}` : ''}`;
     const obj = new CSS2DObject(el);
     obj.position.copy(q);
     this.root.add(obj);
@@ -420,7 +424,7 @@ export class Plant {
     // (5) coil sensor clipped to a coil tube, likely on the distributor side
     this.sensor(g, `${C}_COIL`, [X(3.0), 16.5, -4.2], [X(0.6), 1.8, 2.4]);
     // (10) evaporating: not a sensor, R290 saturation at LP calculated by the PHINIX
-    this.sensor(g, `${C}_TEV`, [X(XA), 4.0, -2.0], [X(2.4), -1.0, -0.8], { calc: true });
+    this.sensor(g, `${C}_TEV`, [X(XA), 4.0, -2.0], [X(2.4), -1.0, -0.8]);
     // (9) low-pressure transducer on the suction pipe
     this.sensor(g, `${C}_LP`, [X(XA), 5.4, -0.8], [X(2.4), 1.6, 0.2]);
     // (8) suction temperature at the compressor inlet
@@ -429,14 +433,14 @@ export class Plant {
     // --- compressor / inverter card (Hz, current, voltage, est. power)
     this.card(g, [X(XC), 0.5, 14], `comp ${s < 0 ? 'left' : 'right'}`, (get) => `
       <h4>Compressor ${n} <small>inverter ${n}</small></h4>
-      <div class="big"><b>${fmt(get(`${C}_HZ`), 0)}</b><i>Hz</i></div>
+      <div class="big">${srcChip(`${C}_HZ`)}<b>${fmt(get(`${C}_HZ`), 0)}</b><i>Hz</i></div>
       <div class="grid">
-        <span>Current</span><b>${fmt(get(`${C}_A`), 1)} A</b>
-        <span>Supply</span><b>${fmt(get(`${C}_V`), 0)} V</b>
-        <span>DC link</span><b>${fmt(get(`${C}_DC`), 0)} V</b>
-        <span>Power ≈</span><b>${fmt(get(`${C}_PEST`), 2)} kW</b>
-        <span>Superheat</span><b>${fmt(get(`${C}_SH`), 1)} K</b>
-        <span>R290 flow</span><b>${fmt(get(`${C}_MREF`), 0)} kg/h</b>
+        <span>${srcChip(`${C}_A`)}Current</span><b>${fmt(get(`${C}_A`), 1)} A</b>
+        <span>${srcChip(`${C}_V`)}Supply</span><b>${fmt(get(`${C}_V`), 0)} V</b>
+        <span>${srcChip(`${C}_DC`)}DC link</span><b>${fmt(get(`${C}_DC`), 0)} V</b>
+        <span>${srcChip(`${C}_PEST`)}Power ≈</span><b>${fmt(get(`${C}_PEST`), 2)} kW</b>
+        <span>${srcChip(`${C}_SH`)}Superheat</span><b>${fmt(get(`${C}_SH`), 1)} K</b>
+        <span>${srcChip(`${C}_MREF`)}R290 flow</span><b>${fmt(get(`${C}_MREF`), 0)} kg/h</b>
       </div>`);
   }
 
@@ -520,10 +524,10 @@ export class Plant {
     this.card(g, [-30, 14.6, 2.0], 'lc2', (get) => `
       <h4>Lab Cooler 2 <small>heat sink</small></h4>
       <div class="grid">
-        <span>Duty</span><b>${fmt(get('Q'), 1)} kW</b>
-        <span>Hot side</span><b>${fmt(get('SO_TT33'), 1)} → ${fmt(get('SO_TT31'), 1)} °C</b>
-        <span>CW side</span><b>${fmt(get('CW_TC22'), 1)} → ${fmt(get('CW_TC23'), 1)} °C</b>
-        <span>CW-GV21</span><b>${fmt(get('CW_GV21'), 0)} %</b>
+        <span>${srcChip('Q')}Duty</span><b>${fmt(get('Q'), 1)} kW</b>
+        <span>${srcChip('SO_TT33')}Hot side</span><b>${fmt(get('SO_TT33'), 1)} → ${fmt(get('SO_TT31'), 1)} °C</b>
+        <span>${srcChip('CW_TC22')}CW side</span><b>${fmt(get('CW_TC22'), 1)} → ${fmt(get('CW_TC23'), 1)} °C</b>
+        <span>${srcChip('CW_GV21')}CW-GV21</span><b>${fmt(get('CW_GV21'), 0)} %</b>
       </div>`, false);
   }
 
@@ -574,14 +578,14 @@ export class Plant {
     this.equipLabel(g, 'Isolator · 400 V 3φ supply', [17.1, 12.6, 2]);
     this.card(g, [28.1, 8, 3], 'hioki', (get) => `
       <h4>Hioki logger <small>whole unit</small></h4>
-      <div class="big"><b>${fmt(get('HK_P'), 2)}</b><i>kW</i></div>
+      <div class="big">${srcChip('HK_P')}<b>${fmt(get('HK_P'), 2)}</b><i>kW</i></div>
       <div class="grid">
-        <span>P1 · P2 · P3</span><b>${fmt(get('HK_P1'), 2)} · ${fmt(get('HK_P2'), 2)} · ${fmt(get('HK_P3'), 2)}</b>
-        <span>Current</span><b>${fmt(get('HK_I1'), 1)} / ${fmt(get('HK_I2'), 1)} A</b>
-        <span>Voltage</span><b>${fmt(get('HK_U1'), 0)} / ${fmt(get('HK_U2'), 0)} V</b>
-        <span>Frequency</span><b>${fmt(get('HK_F'), 2)} Hz</b>
-        <span>Power factor</span><b>${fmt(get('HK_PF'), 3)}</b>
-        <span>Comp 1 + 2 ≈</span><b>${fmt(get('C1_PEST') + get('C2_PEST'), 2)} kW</b>
+        <span>${srcChip('HK_P1')}P1 · P2 · P3</span><b>${fmt(get('HK_P1'), 2)} · ${fmt(get('HK_P2'), 2)} · ${fmt(get('HK_P3'), 2)}</b>
+        <span>${srcChip('HK_I1')}Current</span><b>${fmt(get('HK_I1'), 1)} / ${fmt(get('HK_I2'), 1)} A</b>
+        <span>${srcChip('HK_U1')}Voltage</span><b>${fmt(get('HK_U1'), 0)} / ${fmt(get('HK_U2'), 0)} V</b>
+        <span>${srcChip('HK_F')}Frequency</span><b>${fmt(get('HK_F'), 2)} Hz</b>
+        <span>${srcChip('HK_PF')}Power factor</span><b>${fmt(get('HK_PF'), 3)}</b>
+        <span>${srcChip('C1_PEST')}Comp 1 + 2 ≈</span><b>${fmt(get('C1_PEST') + get('C2_PEST'), 2)} kW</b>
       </div>`);
   }
 
