@@ -39,12 +39,14 @@
   <aside id="tests">
     <h3>Test points</h3>
     <button id="live-item" class="test live"><span class="dot"></span><b>Live</b><small>Rolling 15 min from InfluxDB</small></button>
+    <p class="tkey">Grouped by Test Log number. <span class="badge full">Max</span> both compressors at the 110 Hz cap
+      · <span class="badge part">Part load</span> the unit modulated · <span class="badge step">Flow step</span> reduced-flow point</p>
     <div id="test-list"></div>
-    <div id="test-notes"></div>
   </aside>
 
   <aside id="panel">
     <div id="p-head"><h2 id="p-title">—</h2><p id="p-sub"></p></div>
+    <div id="test-notes"></div>
     <p class="srckey" title="Hover any chip for details"><em class="src s-meas">S</em>sensor / recorded <em class="src s-calc">C</em>calculated
       <em class="src s-ctrl">O</em>command we send</p>
     <div id="kpis"></div>

@@ -192,7 +192,8 @@ def summarise(c):
 def main():
     rotate = "--new-token" in sys.argv
     ch = json.loads((ROOT / "channels.json").read_text(encoding="utf-8"))
-    tests = json.loads((ROOT / "tests.json").read_text(encoding="utf-8"))["tests"]
+    tj = json.loads((ROOT / "tests.json").read_text(encoding="utf-8"))
+    tests, points = tj["tests"], tj.get("points", {})
     tok = share_token(rotate)
     key = key_for(tok)
     out = ROOT / "data"
@@ -210,6 +211,7 @@ def main():
     idx = {
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "influx": {**INFLUX, "token": live_token()},
+        "points": points,  # Test Log definitions, keyed by test number
         "tests": index,
     }
     (out / "index.enc").write_bytes(encrypt(key, idx))

@@ -116,25 +116,60 @@ $('#lock-form').addEventListener('submit', async (e) => {
 });
 
 // ------------------------------------------------------------------ test list
+// What a run represents: its Test Log definition (S.index.points, keyed by test number) and how it ran.
+const sfmt = new Intl.DateTimeFormat('en-NZ', { timeZone: TZ, day: 'numeric', month: 'short' });
+const hm = (iso) => tfmt.format(new Date(iso)).slice(0, 5);
+function pointOf(t) {
+  return (S.index.points || {})[t.no] || { title: t.title, kind: /_var/.test(t.point || '') ? 'var' : 'max' };
+}
+function targetTxt(p) {
+  return p.ewt != null ? `W${p.ewt}→${p.lwt} · ΔT ${p.lwt - p.ewt} K` : '';
+}
+// max-capacity point: full load only if both running compressors are at the cap; var point: a flow step
+function loadOf(t) {
+  const s = t.summary || {}, p = pointOf(t), hz = Math.max(s.hz1 || 0, s.hz2 || 0);
+  if (p.kind === 'var') return { cls: 'step', txt: `Flow step · ${fmt(s.flow, 0)} L/min`, tip: 'Reduced-flow point: the unit modulates by design' };
+  return hz >= 108
+    ? { cls: 'full', txt: `Max · ${fmt(hz, 0)} Hz`, tip: 'Both compressors at the 110 Hz cap: a true max-capacity point' }
+    : { cls: 'part', txt: `Part load · ${fmt(hz, 0)} Hz`, tip: 'Not at max capacity: the unit reached the set point and modulated' };
+}
+function runShort(t) {
+  return /night/i.test(t.run || '') ? 'night run' : /early/i.test(t.run || '') ? 'early run' : 'operator';
+}
+
 function renderList() {
   const list = $('#test-list');
   list.innerHTML = '';
-  const byDate = {};
-  for (const t of S.index.tests) (byDate[t.date] ||= []).push(t);
-  for (const [d, tests] of Object.entries(byDate).sort((a, b) => b[0].localeCompare(a[0]))) {
-    const h = document.createElement('div'); h.className = 'date';
-    h.textContent = dfmt.format(new Date(`${d}T12:00:00+13:00`));
+  const byNo = {};
+  for (const t of S.index.tests) (byNo[t.no ?? 0] ||= []).push(t);
+  for (const [no, tests] of Object.entries(byNo).sort((a, b) => a[0] - b[0])) {
+    const p = pointOf(tests[0]);
+    const h = document.createElement('div'); h.className = 'tgroup';
+    h.innerHTML = `<span class="tno">#${no}</span><div><b>${p.title}</b><small>${[targetTxt(p), p.purpose].filter(Boolean).join(' · ')}</small></div>`;
     list.appendChild(h);
-    for (const t of tests) {
+    for (const t of tests.sort((a, b) => a.start.localeCompare(b.start))) {
       const b = document.createElement('button');
       b.className = 'test'; b.dataset.id = t.id;
-      const s = t.summary || {};
-      b.innerHTML = `<b>${t.title}</b><small>${t.point} · ${tfmt.format(new Date(t.start)).slice(0, 5)}–${tfmt.format(new Date(t.end)).slice(0, 5)}</small>
-        <span class="mini"><em>${fmt(s.Q, 1)} kW</em><em>COP ${fmt(s.COP, 2)}</em><em>${fmt(s.amb, 1)} °C air</em><em>${fmt(s.hz1, 0)}/${fmt(s.hz2, 0)} Hz</em></span>`;
+      const s = t.summary || {}, L = loadOf(t);
+      b.innerHTML = `<span class="trow"><b>${sfmt.format(new Date(t.start))} · ${hm(t.start)}</b><span class="badge ${L.cls}" title="${L.tip}">${L.txt}</span></span>
+        <small>Measured W${fmt(s.EWT, 1)}→${fmt(s.LWT, 1)} · ${fmt(s.flow, 0)} L/min · ${runShort(t)}</small>
+        <span class="mini"><em>${fmt(s.Q, 1)} kW</em><em>COP ${fmt(s.COP, 2)}</em><em>${fmt(s.amb, 1)} °C air</em></span>`;
       b.onclick = () => openTest(t.id);
       list.appendChild(b);
     }
   }
+}
+function renderNotes(t) {
+  const p = pointOf(t), s = t.summary || {}, L = loadOf(t);
+  const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : '');
+  $('#test-notes').innerHTML = `<dl>
+    ${row('Purpose', p.purpose)}
+    ${row('Target', targetTxt(p))}
+    ${row('This run', `W${fmt(s.EWT, 1)}→${fmt(s.LWT, 1)} · ΔT ${fmt(s.LWT - s.EWT, 1)} K · ${fmt(s.flow, 1)} L/min`)}
+    ${row('Load', `<span class="badge ${L.cls}">${L.txt}</span>`)}
+    ${row('Ambient', `${fmt(s.amb, 1)} °C (PHINIX AT sensor)`)}
+    ${row('Run by', t.run)}
+  </dl><p>${t.notes || ''}</p>`;
 }
 function markActive(id) {
   document.querySelectorAll('#tests .test').forEach((b) => b.classList.toggle('on', (b.dataset.id || 'live') === id));
@@ -144,6 +179,7 @@ async function openTest(id) {
   stopLive();
   const t = S.index.tests.find((x) => x.id === id) || S.index.tests[0];
   markActive(t.id);
+  document.querySelector(`#tests .test[data-id="${t.id}"]`)?.scrollIntoView({ block: 'nearest' });
   setStatus('LOADING', 'load');
   const raw = await fetchDecrypt(S.key, `data/${t.file}`);
   S.win = new Win(raw);
@@ -151,7 +187,7 @@ async function openTest(id) {
   S.f = 0; S.playing = true;
   setStatus('TEST DATA', 'test');
   $('#play').classList.remove('live');
-  $('#test-notes').innerHTML = `<h4>${t.point}</h4><p>${t.notes || ''}</p>`;
+  renderNotes(t);
   setHash('test', t.id);
   onWindow();
 }
@@ -226,10 +262,16 @@ const STAB = [
 function renderPanel() {
   const w = S.win; if (!w) return;
   const t = S.current || {};
-  $('#p-title').textContent = t.title || '—';
-  $('#p-sub').textContent = S.live
-    ? `${tfmt.format(new Date(w.t0))} – ${tfmt.format(new Date(w.t0 + w.n * w.step * 1000))} NZDT (live)`
-    : `${dfmt.format(new Date(w.t0))} · ${tfmt.format(new Date(w.t0)).slice(0, 5)}–${tfmt.format(new Date(w.t0 + w.n * w.step * 1000)).slice(0, 5)} NZDT · ${t.point || ''}`;
+  if (S.live) {
+    $('#p-title').textContent = t.title || '—';
+    $('#p-sub').textContent = `${tfmt.format(new Date(w.t0))} – ${tfmt.format(new Date(w.t0 + w.n * w.step * 1000))} NZDT (live)`;
+    S.head = null;
+  } else if (S.head !== t.id) { // static per test: write once, so tooltips survive the 4 Hz panel refresh
+    S.head = t.id;
+    const p = pointOf(t);
+    $('#p-title').textContent = `#${t.no ?? '?'} · ${p.title || t.title || '—'}`;
+    $('#p-sub').textContent = `${dfmt.format(new Date(w.t0))} · ${tfmt.format(new Date(w.t0)).slice(0, 5)}–${tfmt.format(new Date(w.t0 + w.n * w.step * 1000)).slice(0, 5)} NZDT`;
+  }
   for (const [k] of KPI) {
     const v = get(k);
     kpiEls[k].textContent = fmt(v, chMeta(k).dp ?? 1);
