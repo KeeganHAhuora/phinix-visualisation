@@ -125,13 +125,15 @@ function pointOf(t) {
 function targetTxt(p) {
   return p.ewt != null ? `W${p.ewt}→${p.lwt} · ΔT ${p.lwt - p.ewt} K` : '';
 }
-// max-capacity point: full load only if both running compressors are at the cap; var point: a flow step
+// max-capacity point: full load if the compressors are at the 110 Hz cap, or if demand sits at the
+// unit's own speed ceiling (d0_2060, which falls as LWT rises; it reads 0 before 4 Dec). var point: a flow step
 function loadOf(t) {
   const s = t.summary || {}, p = pointOf(t), hz = Math.max(s.hz1 || 0, s.hz2 || 0);
   if (p.kind === 'var') return { cls: 'step', txt: `Flow step · ${fmt(s.flow, 0)} L/min`, tip: 'Reduced-flow point: the unit modulates by design' };
-  return hz >= 108
-    ? { cls: 'full', txt: `Max · ${fmt(hz, 0)} Hz`, tip: 'Both compressors at the 110 Hz cap: a true max-capacity point' }
-    : { cls: 'part', txt: `Part load · ${fmt(hz, 0)} Hz`, tip: 'Not at max capacity: the unit reached the set point and modulated' };
+  if (hz >= 108) return { cls: 'full', txt: `Max · ${fmt(hz, 0)} Hz`, tip: 'Both compressors at the 110 Hz cap: a true max-capacity point' };
+  if (hz > 0 && s.ceil > 0 && s.dem >= s.ceil - 1)
+    return { cls: 'full', txt: `Max · ${fmt(hz, 0)} Hz (unit limit)`, tip: 'Demand at the unit\'s own speed ceiling, which it lowers at high LWT: max capacity for this condition' };
+  return { cls: 'part', txt: `Part load · ${fmt(hz, 0)} Hz`, tip: 'Not at max capacity: the unit reached the set point and modulated' };
 }
 function runShort(t) {
   return /night/i.test(t.run || '') ? 'night run' : /early/i.test(t.run || '') ? 'early run' : 'operator';
@@ -142,22 +144,47 @@ function renderList() {
   list.innerHTML = '';
   const byNo = {};
   for (const t of S.index.tests) (byNo[t.no ?? 0] ||= []).push(t);
+  const head = (no, p, extra = '') =>
+    `<span class="tno">#${no}</span><div><b>${p.title}</b><small>${[targetTxt(p), p.purpose].filter(Boolean).join(' · ')}</small>${extra}</div>`;
   for (const [no, tests] of Object.entries(byNo).sort((a, b) => a[0] - b[0])) {
     const p = pointOf(tests[0]);
-    const h = document.createElement('div'); h.className = 'tgroup';
-    h.innerHTML = `<span class="tno">#${no}</span><div><b>${p.title}</b><small>${[targetTxt(p), p.purpose].filter(Boolean).join(' · ')}</small></div>`;
-    list.appendChild(h);
-    for (const t of tests.sort((a, b) => a.start.localeCompare(b.start))) {
-      const b = document.createElement('button');
-      b.className = 'test'; b.dataset.id = t.id;
-      const s = t.summary || {}, L = loadOf(t);
-      b.innerHTML = `<span class="trow"><b>${sfmt.format(new Date(t.start))} · ${hm(t.start)}</b><span class="badge ${L.cls}" title="${L.tip}">${L.txt}</span></span>
-        <small>Measured W${fmt(s.EWT, 1)}→${fmt(s.LWT, 1)} · ${fmt(s.flow, 0)} L/min · ${runShort(t)}</small>
-        <span class="mini"><em>${fmt(s.Q, 1)} kW</em><em>COP ${fmt(s.COP, 2)}</em><em>${fmt(s.amb, 1)} °C air</em></span>`;
-      b.onclick = () => openTest(t.id);
-      list.appendChild(b);
+    if (p.kind === 'var') {
+      // a var test is one entry; its flow steps are a subset that folds open below it (highest flow first)
+      const steps = tests.sort((a, b) => (b.summary?.flow || 0) - (a.summary?.flow || 0));
+      const qs = steps.map((t) => t.summary?.Q).filter((q) => q != null);
+      const d = document.createElement('details'); d.className = 'tvar';
+      d.innerHTML = `<summary class="tgroup">${head(no, p,
+        `<span class="mini"><em>${steps.length} flow steps</em><em>${fmt(Math.min(...qs), 0)}–${fmt(Math.max(...qs), 0)} kW</em><em>${sfmt.format(new Date(steps[0].start))}</em></span>`)}</summary>`;
+      const box = document.createElement('div'); box.className = 'tsteps';
+      steps.forEach((t, i) => box.appendChild(stepBtn(t, i + 1)));
+      d.appendChild(box);
+      list.appendChild(d);
+      continue;
     }
+    const h = document.createElement('div'); h.className = 'tgroup';
+    h.innerHTML = head(no, p);
+    list.appendChild(h);
+    for (const t of tests.sort((a, b) => a.start.localeCompare(b.start))) list.appendChild(runBtn(t));
   }
+}
+function runBtn(t) {
+  const b = document.createElement('button');
+  b.className = 'test'; b.dataset.id = t.id;
+  const s = t.summary || {}, L = loadOf(t);
+  b.innerHTML = `<span class="trow"><b>${sfmt.format(new Date(t.start))} · ${hm(t.start)}</b><span class="badge ${L.cls}" title="${L.tip}">${L.txt}</span></span>
+    <small>Measured W${fmt(s.EWT, 1)}→${fmt(s.LWT, 1)} · ${fmt(s.flow, 0)} L/min · ${runShort(t)}</small>
+    <span class="mini"><em>${fmt(s.Q, 1)} kW</em><em>COP ${fmt(s.COP, 2)}</em><em>${fmt(s.amb, 1)} °C air</em></span>`;
+  b.onclick = () => openTest(t.id);
+  return b;
+}
+function stepBtn(t, i) {
+  const b = document.createElement('button');
+  b.className = 'test step'; b.dataset.id = t.id;
+  const s = t.summary || {};
+  b.innerHTML = `<span class="trow"><b>Step ${i} · ${fmt(s.flow, 0)} L/min</b><small>${hm(t.start)}</small></span>
+    <span class="mini"><em>${fmt(s.Q, 1)} kW</em><em>COP ${fmt(s.COP, 2)}</em><em>${fmt(Math.max(s.hz1 || 0, s.hz2 || 0), 0)} Hz</em><em>${fmt(s.amb, 1)} °C air</em></span>`;
+  b.onclick = () => openTest(t.id);
+  return b;
 }
 function renderNotes(t) {
   const p = pointOf(t), s = t.summary || {}, L = loadOf(t);
@@ -179,7 +206,9 @@ async function openTest(id) {
   stopLive();
   const t = S.index.tests.find((x) => x.id === id) || S.index.tests[0];
   markActive(t.id);
-  document.querySelector(`#tests .test[data-id="${t.id}"]`)?.scrollIntoView({ block: 'nearest' });
+  const btn = document.querySelector(`#tests .test[data-id="${t.id}"]`);
+  const fold = btn?.closest('details'); if (fold) fold.open = true; // show a flow step inside its folded test
+  btn?.scrollIntoView({ block: 'nearest' });
   setStatus('LOADING', 'load');
   const raw = await fetchDecrypt(S.key, `data/${t.file}`);
   S.win = new Win(raw);

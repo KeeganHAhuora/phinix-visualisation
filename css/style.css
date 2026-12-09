@@ -80,6 +80,19 @@ aside h3 small { text-transform: none; letter-spacing: 0; font-weight: 400; opac
   border: 1px solid rgba(63, 163, 255, .35); border-radius: 6px; padding: 2px 6px; margin-top: 1px; }
 .tgroup b { display: block; font-size: 12.5px; font-weight: 600; }
 .tgroup small { display: block; color: var(--muted); font-size: 11px; margin-top: 1px; }
+/* var tests: one folding entry, flow steps indented below it */
+.tvar > summary { list-style: none; cursor: pointer; border-radius: 8px; padding: 4px 2px; margin-left: 0; margin-right: 0; }
+.tvar > summary::-webkit-details-marker { display: none; }
+.tvar > summary:hover { background: rgba(255, 255, 255, .05); }
+.tvar > summary .tno::after { content: ' ▸'; color: var(--muted); }
+.tvar[open] > summary .tno::after { content: ' ▾'; }
+.tvar > summary .mini { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.tvar > summary .mini em { font: normal 10.5px 'JetBrains Mono', monospace; background: rgba(255, 255, 255, .06); padding: 2px 6px; border-radius: 5px; color: #c7d3e3; }
+.tsteps { margin: 2px 0 6px 18px; padding-left: 8px; border-left: 2px solid rgba(63, 163, 255, .3); }
+.test.step { padding-top: 7px; padding-bottom: 7px; }
+.test.step .trow b { font-size: 12px; }
+.test.step .trow small { margin: 0; }
+.test.step .mini { margin-top: 5px; }
 .test .trow { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .test .trow b { font-size: 12.5px; }
 .badge { display: inline-block; font: 600 10px 'JetBrains Mono', monospace; letter-spacing: .02em; padding: 2px 6px;

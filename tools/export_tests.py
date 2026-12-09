@@ -186,7 +186,13 @@ def summarise(c):
     q = vf / 60000 * rho * cp * (lwt - ewt)
     r = lambda x, d=2: round(x, d)
     return {"Q": r(q, 1), "P": r(p), "COP": r(q / p), "EWT": r(ewt, 1), "LWT": r(lwt, 1),
-            "flow": r(vf, 1), "amb": r(m("PX_AMB"), 1), "hz1": r(m("C1_HZ"), 0), "hz2": r(m("C2_HZ"), 0)}
+            "flow": r(vf, 1), "amb": r(m("PX_AMB"), 1), "hz1": r(m("C1_HZ"), 0), "hz2": r(m("C2_HZ"), 0),
+            # demand and ceiling may be absent; None (not NaN) keeps the JSON valid
+            "dem": opt(m("PX_DEM")), "ceil": opt(m("PX_CEIL"))}
+
+
+def opt(x):
+    return None if x != x else round(x, 1)
 
 
 def main():

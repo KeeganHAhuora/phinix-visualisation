@@ -14,6 +14,8 @@
   "modbus": {
     "PX_ON":    { "src": "ctrl", "dev": 0, "reg": 2011, "scale": 1,   "unit": "",      "dp": 0, "label": "Unit on", "desc": "PHINIX run state" },
     "PX_SET":   { "src": "ctrl", "dev": 0, "reg": 2013, "scale": 0.1, "unit": "°C",    "dp": 1, "label": "Set point", "desc": "PHINIX water set point" },
+    "PX_DEM":   { "src": "ctrl", "dev": 0, "reg": 2105, "scale": 1,   "unit": "%",     "dp": 0, "label": "Demand", "desc": "Compressor demand (inferred from data: Hz ≈ demand + 14)" },
+    "PX_CEIL":  { "src": "ctrl", "dev": 0, "reg": 2060, "scale": 1,   "unit": "%",     "dp": 0, "label": "Speed ceiling", "desc": "Unit's own cap on demand; falls as LWT rises (inferred from data; reads 0 before 4 Dec)" },
     "PX_WIN":   { "dev": 0, "reg": 2023, "scale": 0.1, "unit": "°C",    "dp": 1, "label": "Water in", "desc": "PHINIX water inlet to plate HX" },
     "PX_WOUT":  { "dev": 0, "reg": 2024, "scale": 0.1, "unit": "°C",    "dp": 1, "label": "Water out", "desc": "PHINIX water outlet from plate HX" },
     "PX_AMB":   { "dev": 0, "reg": 2026, "scale": 0.1, "unit": "°C",    "dp": 1, "label": "Ambient", "desc": "Ambient (AT), air inlet side of coil" },
