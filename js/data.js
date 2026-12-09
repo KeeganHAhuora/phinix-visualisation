@@ -63,6 +63,8 @@ export const DERIVED_META = {
   CARNOT: { unit: '', dp: 2, label: 'Carnot COP', desc: '(LWT+273.15) / (LWT − ambient)' },
   ETA:    { unit: '%', dp: 1, label: 'Carnot efficiency', desc: 'COP / Carnot COP' },
   LC2_CW: { unit: 'K', dp: 1, label: 'CW ΔT', desc: 'CW-TC23 − CW-TC22' },
+  Q_LC2:  { unit: 'kW', dp: 1, label: 'Lab Cooler 2 duty', desc: 'Hot side: SO-VF31 × ρ·cp × (SO-TT33 − SO-TT31)' },
+  CW_VF:  { unit: 'L/min', dp: 1, label: 'CW flow', desc: 'Not metered: Lab Cooler 2 duty ÷ (ρ·cp × (CW-TC23 − CW-TC22)). Valid at steady state only (buffer tank and pipes store heat); blank when CW ΔT < 0.5 K or duty < 1 kW' },
   TCOND:  { unit: '°C', dp: 1, label: 'Condensing (est.)', desc: `PHINIX water out + ${COND_APPROACH} K (not measured)` },
   MREF:   { unit: 'kg/h', dp: 0, label: 'R290 flow total', desc: 'Sum of both circuits (condenser energy balance)' },
 };
@@ -110,6 +112,10 @@ function derive(v) {
   d.CARNOT = (v.SO_TT33 + 273.15) / (v.SO_TT33 - v.PX_AMB);
   d.ETA = 100 * d.COP / d.CARNOT;
   d.LC2_CW = v.CW_TC23 - v.CW_TC22;
+  // CW flow from the Lab Cooler 2 energy balance: the hot-side duty must leave in the cooling water
+  d.Q_LC2 = duty(v.SO_VF31, v.SO_TT31, v.SO_TT33);
+  const tw = (v.CW_TC22 + v.CW_TC23) / 2;
+  d.CW_VF = d.Q_LC2 > 1 && d.LC2_CW > 0.5 ? (d.Q_LC2 / (rho(tw) * cp(tw) * d.LC2_CW)) * 60000 : NaN;
   return d;
 }
 

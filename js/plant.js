@@ -526,16 +526,18 @@ export class Plant {
     this.equipLabel(g, 'CW-GV21', [-40, 6.4, 4.4]);
     this.equipLabel(g, '← cooling water from dry coolers (after Lab Cooler 1)', [-44, 0.6, 6.2]);
     this.equipLabel(g, '← back to dry coolers', [-44, 10.2, 4.4]);
-    this.sensor(g, 'CW_TC22', [-34.5, 2.2, 4.4], [0, -0.2, 2.6]);
-    this.sensor(g, 'CW_TC23', [-34.5, 8.4, 4.4], [0, 2.2, 0.8]);
+    this.sensor(g, 'CW_TC22', [-34.5, 2.2, 4.4], [0, -0.2, 2.6], { main: true });
+    this.sensor(g, 'CW_TC23', [-34.5, 8.4, 4.4], [0, 2.2, 0.8], { main: true });
+    this.sensor(g, 'CW_VF', [-46, 2.2, 4.4], [0, -1.4, 2.6], { main: true });
     this.sensor(g, 'CW_GV21', [-40, 5.2, 4.4], [-2.0, 2.6, 0.6], { main: true });
 
     this.card(g, [-30, 14.6, 2.0], 'lc2', (get) => `
       <h4>Lab Cooler 2 <small>heat sink</small></h4>
       <div class="grid">
-        <span>${srcChip('Q')}Duty</span><b>${fmt(get('Q'), 1)} kW</b>
+        <span>${srcChip('Q_LC2')}Duty</span><b>${fmt(get('Q_LC2'), 1)} kW</b>
         <span>${srcChip('SO_TT33')}Hot side</span><b>${fmt(get('SO_TT33'), 1)} → ${fmt(get('SO_TT31'), 1)} °C</b>
         <span>${srcChip('CW_TC22')}CW side</span><b>${fmt(get('CW_TC22'), 1)} → ${fmt(get('CW_TC23'), 1)} °C</b>
+        <span>${srcChip('CW_VF')}CW flow</span><b>${fmt(get('CW_VF'), 1)} L/min</b>
         <span>${srcChip('CW_GV21')}CW-GV21</span><b>${fmt(get('CW_GV21'), 0)} %</b>
       </div>`, false);
   }

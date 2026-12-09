@@ -355,7 +355,14 @@ function buildLabelMenu() {
   const items = plant.labelItems();
   const keyIds = [...items.filter((i) => i.main).map((i) => i.id), 'equip'];
   let ids = keyIds;
-  try { const j = JSON.parse(localStorage.getItem(LBL_KEY)); if (j) { ids = j.ids; labelMode = j.mode || 'sel'; } } catch { /* defaults */ }
+  try {
+    const j = JSON.parse(localStorage.getItem(LBL_KEY));
+    if (j) {
+      // key tags added since the picks were saved are ticked too, so returning viewers see new tags
+      const seen = new Set(j.keys || []), fresh = j.keys ? keyIds.filter((id) => !seen.has(id)) : keyIds.filter((id) => /CW_/.test(id));
+      ids = [...new Set([...j.ids, ...fresh])]; labelMode = j.mode || 'sel';
+    }
+  } catch { /* defaults */ }
   plant.setSelected(ids); plant.setLabelMode(labelMode);
   const byG = {};
   items.forEach((i) => (byG[i.group] ||= []).push(i));
@@ -376,7 +383,7 @@ function buildLabelMenu() {
     });
     const n = [...sel].filter((x) => x !== 'equip').length;
     $('#labels').textContent = `Labels: ${labelMode === 'sel' ? `${n} picked` : labelMode} ▾`;
-    try { localStorage.setItem(LBL_KEY, JSON.stringify({ mode: labelMode, ids: [...sel] })); } catch { /* ignore */ }
+    try { localStorage.setItem(LBL_KEY, JSON.stringify({ mode: labelMode, ids: [...sel], keys: keyIds })); } catch { /* ignore */ }
   };
   const setMode = (v) => { labelMode = v; plant.setLabelMode(v); };
   m.addEventListener('click', (e) => {
